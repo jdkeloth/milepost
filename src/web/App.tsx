@@ -36,8 +36,10 @@ import {
   loadGuestCurrency,
   loadGuestWorkspace,
   loadOrSeedWorkspace,
+  recordWebAppVisit,
   saveGuestCurrency,
   saveGuestWorkspace,
+  updateAppSettings,
   type GlobalAppSettings,
 } from "./lib/api.ts";
 import { supabase } from "./lib/supabase.ts";
@@ -49,8 +51,10 @@ import { CalculatorView } from "./components/CalculatorView.tsx";
 import { GoalsView } from "./components/GoalsView.tsx";
 import { AboutView } from "./components/AboutView.tsx";
 import { PrivacyView } from "./components/PrivacyView.tsx";
+import { HelpView } from "./components/HelpView.tsx";
+import { MaintenanceScreen } from "./components/MaintenanceScreen.tsx";
+import { CreatorHubPage } from "./components/CreatorHubPage.tsx";
 import { HolidayBanner } from "./components/HolidayThemes.tsx";
-import { CreatorStudioModal } from "./components/CreatorStudioModal.tsx";
 import { AssistantChat } from "./components/AssistantChat.tsx";
 import {
   BrandDetailPage,
@@ -69,6 +73,8 @@ type AppRoute =
   | { page: "calculator" }
   | { page: "goals" }
   | { page: "goal"; goalId: string }
+  | { page: "help" }
+  | { page: "creator" }
   | { page: "about" }
   | { page: "privacy" };
 
@@ -99,6 +105,8 @@ function parseLocation(pathname: string): {
   if (head === "calculator") return { country, route: { page: "calculator" } };
   if (head === "goals") return { country, route: { page: "goals" } };
   if (head === "goal" && param) return { country, route: { page: "goal", goalId: param } };
+  if (head === "help" || head === "support") return { country, route: { page: "help" } };
+  if (head === "creator" || head === "admin") return { country, route: { page: "creator" } };
   if (head === "about") return { country, route: { page: "about" } };
   if (head === "privacy") return { country, route: { page: "privacy" } };
 
@@ -123,6 +131,10 @@ function buildRoutePath(country: CountryCode, route: AppRoute): string {
       return `/${country}/goals`;
     case "goal":
       return `/${country}/goal/${encodeURIComponent(route.goalId)}`;
+    case "help":
+      return `/${country}/help`;
+    case "creator":
+      return `/${country}/creator`;
     case "about":
       return `/${country}/about`;
     case "privacy":
@@ -164,11 +176,11 @@ export function App() {
     () => loadGuestWorkspace() ?? createDemoWorkspace(initialParsed.country ?? "sg")
   );
   const [authReady, setAuthReady] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>("register");
-  const [creatorStudioOpen, setCreatorStudioOpen] = useState(false);
 
   const countryConfig = COUNTRIES[countryCode];
   const countryPrefix = `/${countryCode}`;
@@ -252,11 +264,58 @@ export function App() {
       calculator: `Best Card Calculator — Milepost`,
       goals: `Trip Redemption Goals — Milepost`,
       goal: `Trip Goal Planner — Milepost`,
+      help: `Help Center — Milepost`,
+      creator: `Creator Command Hub — Milepost`,
       about: `About — Milepost`,
       privacy: `Privacy Policy — Milepost`,
     };
     document.title = pageTitleMap[route.page];
   }, [route, countryConfig.name]);
+
+  // Privacy-first anonymous WebApp visit beacon (Cloudflare D1 — skipped on Creator Hub)
+  useEffect(() => {
+    if (route.page === "creator") return;
+    const currentPath = buildRoutePath(countryCode, route);
+    void recordWebAppVisit(currentPath, countryCode);
+  }, [countryCode, route]);
+
+  // Safe conditional Google Ads & GA4 tag injection when enabled in Creator Hub
+  useEffect(() => {
+    if (!appSettings.adsEnabled) return;
+    const validId = /^(AW|G)-[A-Z0-9]+$/i;
+    const primaryId = validId.test(appSettings.googleAdsId.trim())
+      ? appSettings.googleAdsId.trim()
+      : validId.test(appSettings.ga4MeasurementId.trim())
+        ? appSettings.ga4MeasurementId.trim()
+        : "";
+    if (!primaryId) return;
+
+    const existing = document.getElementById("milepost-gtag-script");
+    if (!existing) {
+      const s = document.createElement("script");
+      s.id = "milepost-gtag-script";
+      s.async = true;
+      s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(primaryId)}`;
+      document.head.appendChild(s);
+    }
+    const w = window as unknown as {
+      dataLayer?: unknown[];
+      gtag?: (...args: unknown[]) => void;
+    };
+    w.dataLayer = w.dataLayer || [];
+    if (!w.gtag) {
+      w.gtag = (...args: unknown[]) => {
+        w.dataLayer?.push(args);
+      };
+      w.gtag("js", new Date());
+    }
+    if (validId.test(appSettings.googleAdsId.trim())) {
+      w.gtag("config", appSettings.googleAdsId.trim());
+    }
+    if (validId.test(appSettings.ga4MeasurementId.trim())) {
+      w.gtag("config", appSettings.ga4MeasurementId.trim(), { anonymize_ip: true });
+    }
+  }, [appSettings.adsEnabled, appSettings.googleAdsId, appSettings.ga4MeasurementId]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -318,6 +377,8 @@ export function App() {
       setCatalogPrograms(merged.programs);
     } catch {
       // Keep bundled defaults gracefully
+    } finally {
+      setSettingsLoaded(true);
     }
   }, []);
 
@@ -719,11 +780,16 @@ export function App() {
     }
   }
 
-  const NAV_ITEMS: { id: "ledger" | "cards" | "calculator" | "goals" | "about"; href: string; label: string }[] = [
+  const NAV_ITEMS: {
+    id: "ledger" | "cards" | "calculator" | "goals" | "help" | "about";
+    href: string;
+    label: string;
+  }[] = [
     { id: "ledger", href: countryPrefix, label: strings.navLedger },
     { id: "cards", href: `${countryPrefix}/cards`, label: strings.navCards },
     { id: "calculator", href: `${countryPrefix}/calculator`, label: strings.navCalculator },
     { id: "goals", href: `${countryPrefix}/goals`, label: strings.navGoals },
+    { id: "help", href: `${countryPrefix}/help`, label: strings.navHelp },
     { id: "about", href: `${countryPrefix}/about`, label: strings.navAbout },
   ];
 
@@ -736,8 +802,81 @@ export function App() {
           ? "goals"
           : route.page;
 
+  // 1. Public Maintenance Mode Gate — only Creator accounts can discreetly access the live app
+  if (
+    settingsLoaded &&
+    appSettings.maintenanceEnabled &&
+    !isCreator &&
+    route.page !== "creator"
+  ) {
+    return (
+      <MaintenanceScreen
+        settings={appSettings}
+        onRefreshStatus={refreshCatalogAndSettings}
+        onOpenDiscreetCreatorLogin={() => navigateHref(`${countryPrefix}/creator`)}
+      />
+    );
+  }
+
+  // 2. Suspended Account Guard (Non-Creator)
+  if (user && user.accountStatus === "suspended" && !isCreator) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] text-[#171614] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E5DFD3] rounded-[8px] p-8 text-center space-y-4 shadow-sm">
+          <BrandMark className="w-12 h-12 mx-auto" variant="badge" />
+          <p className="mp-kicker text-[#8E3B3B]">Account Notice</p>
+          <h1 className="font-editorial text-2xl text-[#171614]">
+            Your account is currently paused
+          </h1>
+          <p className="text-xs text-[#5C5850] leading-relaxed">
+            Access to this cloud account ({user.email}) has been temporarily suspended by an
+            administrator. Please reach out to Chee Loong App Studios if you need help.
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              setUser(null);
+              setIsCreator(false);
+            }}
+            className="mp-btn-secondary text-xs"
+          >
+            Sign Out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#171614]">
+      {/* Creator-Only Live Maintenance Mode Preview Banner */}
+      {appSettings.maintenanceEnabled && isCreator && (
+        <div className="bg-[#C85A32] text-white text-xs py-2 px-5 flex flex-wrap items-center justify-center gap-3">
+          <span className="font-semibold">
+            Maintenance Mode Active ({appSettings.maintenanceSource}) — Public visitors see
+            &ldquo;{appSettings.maintenanceTitle}&rdquo; · Only Creators can browse live.
+          </span>
+          <PageLink
+            href={`${countryPrefix}/creator`}
+            onNavigateHref={navigateHref}
+            className="underline font-semibold"
+          >
+            Creator Hub
+          </PageLink>
+          <button
+            type="button"
+            onClick={async () => {
+              const updated = await updateAppSettings({ maintenanceEnabled: false });
+              setAppSettings(updated);
+              showToast("Maintenance Mode turned OFF — public visitors restored.");
+            }}
+            className="px-2.5 py-0.5 bg-white text-[#171614] rounded-[3px] font-semibold cursor-pointer"
+          >
+            Turn Off Maintenance
+          </button>
+        </div>
+      )}
       {/* Quiet Horizon–Style Top Page Loading Progress Bar */}
       <div
         aria-hidden="true"
@@ -833,15 +972,14 @@ export function App() {
             )}
 
             {isCreator && (
-              <button
-                type="button"
-                onClick={() => setCreatorStudioOpen(true)}
+              <PageLink
+                href={`${countryPrefix}/creator`}
+                onNavigateHref={navigateHref}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#171614] hover:bg-[#C85A32] text-[#DFB878] hover:text-white rounded-[3px] text-[11px] font-medium transition cursor-pointer"
-                title="Creator Studio: Control Global Holiday Themes & Live Card Catalog"
               >
                 <Crown className="w-3.5 h-3.5" strokeWidth={1.8} />
                 <span className="hidden xl:inline">{strings.creatorStudio}</span>
-              </button>
+              </PageLink>
             )}
 
             {user ? (
@@ -1093,6 +1231,51 @@ export function App() {
           />
         )}
 
+        {route.page === "help" && (
+          <HelpView
+            user={user}
+            countryCode={countryCode}
+            countryPrefix={countryPrefix}
+            settings={appSettings}
+            onNavigateHref={navigateHref}
+            onOpenAuth={(m) => {
+              setAuthModalMode(m);
+              setAuthModalOpen(true);
+            }}
+          />
+        )}
+
+        {route.page === "creator" && (
+          <CreatorHubPage
+            user={user}
+            isCreator={isCreator}
+            countryPrefix={countryPrefix}
+            settings={appSettings}
+            catalogPrograms={catalogPrograms}
+            onNavigateHref={navigateHref}
+            onSettingsUpdated={(updated) => {
+              setAppSettings(updated);
+              showToast("Creator settings updated live.");
+            }}
+            onCatalogUpdated={refreshCatalogAndSettings}
+            onCreatorAuthenticated={(profile, adminOk, ws) => {
+              setUser(profile);
+              setIsCreator(adminOk);
+              setHomeCurrency(profile.homeCurrency);
+              setWorkspace(ws);
+              if (adminOk) {
+                showToast(`Welcome to Creator Command Hub, ${profile.displayName}.`);
+              }
+            }}
+            onLogout={async () => {
+              await supabase.auth.signOut();
+              setUser(null);
+              setIsCreator(false);
+              showToast("Signed out.");
+            }}
+          />
+        )}
+
         {route.page === "about" && (
           <AboutView
             countryCode={countryCode}
@@ -1143,6 +1326,9 @@ export function App() {
             </PageLink>
             <PageLink href={`${countryPrefix}/goals`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
               {strings.navGoals}
+            </PageLink>
+            <PageLink href={`${countryPrefix}/help`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+              {strings.navHelp}
             </PageLink>
             <PageLink href={`${countryPrefix}/about`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
               {strings.navAbout}
@@ -1213,25 +1399,6 @@ export function App() {
           showToast("Signed out.");
         }}
       />
-
-      {/* Creator Studio Modal */}
-      {isCreator && (
-        <CreatorStudioModal
-          open={creatorStudioOpen}
-          settings={appSettings}
-          catalogPrograms={catalogPrograms}
-          onClose={() => setCreatorStudioOpen(false)}
-          onSettingsUpdated={(updated) => {
-            setAppSettings(updated);
-            showToast(
-              updated.holidayThemesEnabled
-                ? "Global holiday themes enabled."
-                : "Global holiday themes disabled for all users."
-            );
-          }}
-          onCatalogUpdated={refreshCatalogAndSettings}
-        />
-      )}
     </div>
   );
 }

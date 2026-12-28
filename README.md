@@ -14,7 +14,28 @@ Milepost is a global, editorial-grade travel rewards web app for tracking credit
 - **Dedicated Multi-Page Navigation**: Every card, brand, ledger purchase, redemption goal, About, and Privacy page has its own clean URL (`/{country}/card/{slug}`, `/{country}/brand/{slug}`, `/{country}/entry/{id}`, `/{country}/goal/{id}`, `/{country}/about`, `/{country}/privacy`) with animated top-bar transitions.
 - **Country Sub-Links & 11 Languages**: Automatic edge country routing (`/sg`, `/au`, `/us`, `/uk`, `/hk`, `/jp`, `/ca`, `/my`, `/eu`, `/ae`, `/in`, `/global`) with local language support (e.g. `/sg` supports English, 中文, Bahasa Melayu, and தமிழ்; `/ae` supports RTL العربية).
 - **Designed Non-Emoji Holiday Themes & Creator Studio**: Custom architectural SVG holiday motifs per country, controlled globally by the creator account (`milepost_admins`) alongside live catalog publishing for new or updated cards.
+- **Dedicated Creator Login & Command Hub (`/creator`)**: Private studio portal for Maintenance Mode & single-switch AI/Antigravity Update Lock, Google Ads & GA4 Tag Hub + UTM builder, live Cloudflare D1 WebApp Visit analytics, App Store linkages, Administrator User Management, Help Ticket inbox, Holiday Theme global controls, and Live Card Catalog publishing.
+- **Public Help Center (`/help`)**: Searchable beginner guides, platform links, and direct support messaging open to all users with or without an account.
 - **Milepost AI Assistant**: Built-in floating AI guide that explains card rules, rounding blocks, portal stacking, and optimal card picks in plain language.
+
+## AI / Antigravity Single-Switch Maintenance Mode
+
+When Antigravity or Google AI updates Milepost, public access can be paused with a single switch while keeping discreet Creator access live (`/creator`, clicking the Chee Loong App Studios logo on the maintenance screen, or pressing `Shift + C`):
+
+```sql
+-- Enable Maintenance Lock during Antigravity / Google AI updates
+UPDATE public.milepost_app_settings
+SET maintenance_enabled = true,
+    maintenance_source = 'antigravity',
+    maintenance_title = 'We Will Be Right Back',
+    maintenance_message = 'Milepost is receiving an upgrade. We will be back shortly!'
+WHERE id = 'global';
+
+-- Restore Public Access
+UPDATE public.milepost_app_settings
+SET maintenance_enabled = false
+WHERE id = 'global';
+```
 
 ## Supabase Auth Setup (Brevo SMTP + Google Sign-In)
 

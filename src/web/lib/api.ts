@@ -18,12 +18,85 @@ import {
 } from "../../shared/presets.ts";
 import { supabase } from "./supabase.ts";
 
+export interface AdCampaignItem {
+  id: string;
+  name: string;
+  targetPath: string;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  status: "active" | "paused" | "draft";
+  notes?: string;
+}
+
+export interface StoreLinksConfig {
+  appleUrl: string;
+  appleStatus: "live" | "testflight" | "coming_soon" | "hidden";
+  googlePlayUrl: string;
+  googlePlayStatus: "live" | "beta" | "coming_soon" | "hidden";
+  huaweiUrl: string;
+  huaweiStatus: "live" | "coming_soon" | "hidden";
+  webUrl: string;
+  studioUrl: string;
+  githubUrl: string;
+  showPublicBadges: boolean;
+}
+
 export interface GlobalAppSettings {
   holidayThemesEnabled: boolean;
   activeThemeMode: string;
   disabledCountries: string[];
   announcementBanner: string;
   catalogVersion: number;
+  maintenanceEnabled: boolean;
+  maintenanceTitle: string;
+  maintenanceMessage: string;
+  maintenanceEta: string;
+  maintenanceSource: "manual" | "antigravity" | "google_ai";
+  googleAdsId: string;
+  googleAdsConversionLabel: string;
+  ga4MeasurementId: string;
+  adsEnabled: boolean;
+  adCampaigns: AdCampaignItem[];
+  storeLinks: StoreLinksConfig;
+}
+
+export interface AdminUserRecord {
+  userId: string;
+  email: string;
+  displayName: string;
+  homeCurrency: string;
+  accountStatus: "active" | "suspended";
+  adminNotes: string;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export interface SupportTicketItem {
+  id: string;
+  userId: string | null;
+  name: string;
+  email: string;
+  topic: string;
+  countryCode: string;
+  message: string;
+  status: "open" | "replied" | "resolved";
+  adminReply: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatorAnalyticsSummary {
+  totalVisits: number;
+  last24h: number;
+  last7d: number;
+  last30d: number;
+  dailySeries: Array<{ date: string; visits: number }>;
+  topCountries: Array<{ country: string; visits: number }>;
+  topPages: Array<{ path: string; visits: number }>;
+  devices: Array<{ device: string; visits: number }>;
+  topSources: Array<{ source: string; visits: number }>;
+  utmCampaigns: Array<{ source: string; medium: string; campaign: string; visits: number }>;
 }
 
 export interface CardRequestItem {
@@ -36,13 +109,76 @@ export interface CardRequestItem {
   createdAt: string;
 }
 
+export const DEFAULT_STORE_LINKS: StoreLinksConfig = {
+  appleUrl: "",
+  appleStatus: "coming_soon",
+  googlePlayUrl: "",
+  googlePlayStatus: "coming_soon",
+  huaweiUrl: "",
+  huaweiStatus: "coming_soon",
+  webUrl: "https://milepost.clappstudio.workers.dev",
+  studioUrl: "https://chee-loong-studios.clappstudio.workers.dev",
+  githubUrl: "https://github.com/jdkeloth/milepost",
+  showPublicBadges: true,
+};
+
 export const DEFAULT_APP_SETTINGS: GlobalAppSettings = {
   holidayThemesEnabled: true,
   activeThemeMode: "auto",
   disabledCountries: [],
   announcementBanner: "",
   catalogVersion: 1,
+  maintenanceEnabled: false,
+  maintenanceTitle: "We Will Be Right Back",
+  maintenanceMessage:
+    "Milepost is currently receiving a quick upgrade to bring you new cards, fresh rates, and smoother performance. Thank you for your patience!",
+  maintenanceEta: "",
+  maintenanceSource: "manual",
+  googleAdsId: "",
+  googleAdsConversionLabel: "",
+  ga4MeasurementId: "",
+  adsEnabled: false,
+  adCampaigns: [],
+  storeLinks: DEFAULT_STORE_LINKS,
 };
+
+function mapAppSettingsRow(data: Record<string, unknown>): GlobalAppSettings {
+  const rawStore =
+    data.store_links && typeof data.store_links === "object"
+      ? (data.store_links as Partial<StoreLinksConfig>)
+      : {};
+  const src = String(data.maintenance_source || "manual");
+  const maintenanceSource: GlobalAppSettings["maintenanceSource"] =
+    src === "antigravity" || src === "google_ai" ? src : "manual";
+
+  return {
+    holidayThemesEnabled: Boolean(data.holiday_themes_enabled ?? true),
+    activeThemeMode: String(data.active_theme_mode || "auto"),
+    disabledCountries: Array.isArray(data.disabled_countries)
+      ? (data.disabled_countries as string[])
+      : [],
+    announcementBanner: String(data.announcement_banner || ""),
+    catalogVersion: Number(data.catalog_version || 1),
+    maintenanceEnabled: Boolean(data.maintenance_enabled ?? false),
+    maintenanceTitle: String(data.maintenance_title || "We Will Be Right Back"),
+    maintenanceMessage: String(
+      data.maintenance_message || DEFAULT_APP_SETTINGS.maintenanceMessage
+    ),
+    maintenanceEta: String(data.maintenance_eta || ""),
+    maintenanceSource,
+    googleAdsId: String(data.google_ads_id || ""),
+    googleAdsConversionLabel: String(data.google_ads_conversion_label || ""),
+    ga4MeasurementId: String(data.ga4_measurement_id || ""),
+    adsEnabled: Boolean(data.ads_enabled ?? false),
+    adCampaigns: Array.isArray(data.ad_campaigns)
+      ? (data.ad_campaigns as AdCampaignItem[])
+      : [],
+    storeLinks: {
+      ...DEFAULT_STORE_LINKS,
+      ...rawStore,
+    },
+  };
+}
 
 export async function fetchAppSettings(): Promise<GlobalAppSettings> {
   const { data, error } = await supabase
@@ -52,22 +188,17 @@ export async function fetchAppSettings(): Promise<GlobalAppSettings> {
     .maybeSingle();
 
   if (error || !data) return DEFAULT_APP_SETTINGS;
-
-  return {
-    holidayThemesEnabled: Boolean(data.holiday_themes_enabled),
-    activeThemeMode: String(data.active_theme_mode || "auto"),
-    disabledCountries: Array.isArray(data.disabled_countries)
-      ? (data.disabled_countries as string[])
-      : [],
-    announcementBanner: String(data.announcement_banner || ""),
-    catalogVersion: Number(data.catalog_version || 1),
-  };
+  return mapAppSettingsRow(data as Record<string, unknown>);
 }
 
 export async function checkIsCreator(): Promise<boolean> {
+  const { data: userRes } = await supabase.auth.getUser();
+  const email = userRes.user?.email?.trim().toLowerCase();
+  if (!email) return false;
   const { data, error } = await supabase
     .from("milepost_admins")
     .select("email")
+    .ilike("email", email)
     .limit(1);
   if (error || !data) return false;
   return data.length > 0;
@@ -95,6 +226,39 @@ export async function updateAppSettings(
   if (typeof next.catalogVersion === "number") {
     payload.catalog_version = next.catalogVersion;
   }
+  if (typeof next.maintenanceEnabled === "boolean") {
+    payload.maintenance_enabled = next.maintenanceEnabled;
+  }
+  if (typeof next.maintenanceTitle === "string") {
+    payload.maintenance_title = next.maintenanceTitle;
+  }
+  if (typeof next.maintenanceMessage === "string") {
+    payload.maintenance_message = next.maintenanceMessage;
+  }
+  if (typeof next.maintenanceEta === "string") {
+    payload.maintenance_eta = next.maintenanceEta;
+  }
+  if (typeof next.maintenanceSource === "string") {
+    payload.maintenance_source = next.maintenanceSource;
+  }
+  if (typeof next.googleAdsId === "string") {
+    payload.google_ads_id = next.googleAdsId;
+  }
+  if (typeof next.googleAdsConversionLabel === "string") {
+    payload.google_ads_conversion_label = next.googleAdsConversionLabel;
+  }
+  if (typeof next.ga4MeasurementId === "string") {
+    payload.ga4_measurement_id = next.ga4MeasurementId;
+  }
+  if (typeof next.adsEnabled === "boolean") {
+    payload.ads_enabled = next.adsEnabled;
+  }
+  if (Array.isArray(next.adCampaigns)) {
+    payload.ad_campaigns = next.adCampaigns;
+  }
+  if (next.storeLinks && typeof next.storeLinks === "object") {
+    payload.store_links = next.storeLinks;
+  }
 
   const { data, error } = await supabase
     .from("milepost_app_settings")
@@ -103,15 +267,200 @@ export async function updateAppSettings(
     .single();
 
   if (error) throw new Error(error.message);
-  return {
-    holidayThemesEnabled: Boolean(data.holiday_themes_enabled),
-    activeThemeMode: String(data.active_theme_mode || "auto"),
-    disabledCountries: Array.isArray(data.disabled_countries)
-      ? (data.disabled_countries as string[])
-      : [],
-    announcementBanner: String(data.announcement_banner || ""),
-    catalogVersion: Number(data.catalog_version || 1),
-  };
+  return mapAppSettingsRow(data as Record<string, unknown>);
+}
+
+export async function recordWebAppVisit(
+  path: string,
+  countryCode: string
+): Promise<void> {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const deviceType = window.innerWidth < 768 ? "mobile" : "desktop";
+    let referrerHost = "direct";
+    if (document.referrer) {
+      try {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.host && refUrl.host !== window.location.host) {
+          referrerHost = refUrl.host.replace(/^www\./, "");
+        }
+      } catch {
+        referrerHost = "direct";
+      }
+    }
+    await fetch("/api/analytics/visit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path,
+        countryCode,
+        deviceType,
+        referrerHost,
+        utmSource: params.get("utm_source") || "",
+        utmMedium: params.get("utm_medium") || "",
+        utmCampaign: params.get("utm_campaign") || "",
+      }),
+      keepalive: true,
+    });
+  } catch {
+    // Non-blocking analytics beacon
+  }
+}
+
+export async function fetchCreatorAnalytics(): Promise<CreatorAnalyticsSummary> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Creator session required.");
+  const res = await fetch("/api/admin/analytics", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error("Could not load WebApp visit analytics.");
+  return (await res.json()) as CreatorAnalyticsSummary;
+}
+
+export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
+  const { data, error } = await supabase
+    .from("milepost_profiles")
+    .select("user_id, email, display_name, home_currency, account_status, admin_notes, created_at, last_seen_at")
+    .order("last_seen_at", { ascending: false })
+    .limit(250);
+  if (error || !data) throw new Error(error?.message || "Could not load users.");
+  return (data as Record<string, unknown>[]).map((r) => ({
+    userId: String(r.user_id),
+    email: String(r.email || ""),
+    displayName: String(r.display_name || "Member"),
+    homeCurrency: String(r.home_currency || "SGD"),
+    accountStatus: r.account_status === "suspended" ? "suspended" : "active",
+    adminNotes: String(r.admin_notes || ""),
+    createdAt: String(r.created_at),
+    lastSeenAt: String(r.last_seen_at || r.created_at),
+  }));
+}
+
+export async function updateAdminUser(
+  userId: string,
+  patch: { accountStatus?: "active" | "suspended"; adminNotes?: string }
+): Promise<void> {
+  const body: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.accountStatus) body.account_status = patch.accountStatus;
+  if (typeof patch.adminNotes === "string") body.admin_notes = patch.adminNotes;
+  const { error } = await supabase
+    .from("milepost_profiles")
+    .update(body)
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchAdminEmails(): Promise<Array<{ email: string; createdAt: string }>> {
+  const { data, error } = await supabase
+    .from("milepost_admins")
+    .select("email, created_at")
+    .order("created_at", { ascending: true });
+  if (error || !data) return [];
+  return (data as Record<string, unknown>[]).map((r) => ({
+    email: String(r.email),
+    createdAt: String(r.created_at),
+  }));
+}
+
+export async function addAdminEmail(email: string): Promise<void> {
+  const clean = email.trim().toLowerCase();
+  if (!clean.includes("@")) throw new Error("Enter a valid email address.");
+  const { error } = await supabase
+    .from("milepost_admins")
+    .insert({ email: clean });
+  if (error) throw new Error(error.message);
+}
+
+export async function removeAdminEmail(email: string): Promise<void> {
+  const { error } = await supabase
+    .from("milepost_admins")
+    .delete()
+    .ilike("email", email.trim());
+  if (error) throw new Error(error.message);
+}
+
+export async function submitSupportTicket(payload: {
+  name: string;
+  email: string;
+  topic: string;
+  countryCode: string;
+  message: string;
+}): Promise<void> {
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id ?? null;
+  const { error } = await supabase.from("milepost_support_tickets").insert({
+    user_id: uid,
+    name: payload.name.trim() || "Milepost Visitor",
+    email: payload.email.trim(),
+    topic: payload.topic || "general",
+    country_code: payload.countryCode || "global",
+    message: payload.message.trim(),
+    status: "open",
+    admin_reply: "",
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchMySupportTickets(): Promise<SupportTicketItem[]> {
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) return [];
+  const { data, error } = await supabase
+    .from("milepost_support_tickets")
+    .select("*")
+    .eq("user_id", userData.user.id)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error || !data) return [];
+  return (data as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    userId: r.user_id ? String(r.user_id) : null,
+    name: String(r.name || ""),
+    email: String(r.email || ""),
+    topic: String(r.topic || "general"),
+    countryCode: String(r.country_code || "global"),
+    message: String(r.message || ""),
+    status: (r.status as SupportTicketItem["status"]) || "open",
+    adminReply: String(r.admin_reply || ""),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at || r.created_at),
+  }));
+}
+
+export async function fetchAllSupportTickets(): Promise<SupportTicketItem[]> {
+  const { data, error } = await supabase
+    .from("milepost_support_tickets")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error || !data) return [];
+  return (data as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    userId: r.user_id ? String(r.user_id) : null,
+    name: String(r.name || ""),
+    email: String(r.email || ""),
+    topic: String(r.topic || "general"),
+    countryCode: String(r.country_code || "global"),
+    message: String(r.message || ""),
+    status: (r.status as SupportTicketItem["status"]) || "open",
+    adminReply: String(r.admin_reply || ""),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at || r.created_at),
+  }));
+}
+
+export async function updateSupportTicket(
+  id: string,
+  patch: { status?: "open" | "replied" | "resolved"; adminReply?: string }
+): Promise<void> {
+  const body: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (patch.status) body.status = patch.status;
+  if (typeof patch.adminReply === "string") body.admin_reply = patch.adminReply;
+  const { error } = await supabase
+    .from("milepost_support_tickets")
+    .update(body)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchMergedCatalog(): Promise<{
@@ -422,11 +771,20 @@ export async function ensureUserProfile(
 ): Promise<UserProfile> {
   const { data: existing } = await supabase
     .from("milepost_profiles")
-    .select("user_id, display_name, home_currency, created_at")
+    .select("user_id, email, display_name, home_currency, account_status, created_at")
     .eq("user_id", authUser.id)
     .maybeSingle();
 
   if (existing) {
+    // Keep email & last_seen_at fresh for Creator Admin User Management
+    void supabase
+      .from("milepost_profiles")
+      .update({
+        email: authUser.email ?? existing.email ?? "",
+        last_seen_at: new Date().toISOString(),
+      })
+      .eq("user_id", authUser.id);
+
     return {
       id: authUser.id,
       email: authUser.email ?? "",
@@ -437,6 +795,7 @@ export async function ensureUserProfile(
         (authUser.email?.split("@")[0] ?? "Member"),
       homeCurrency: existing.home_currency || "SGD",
       createdAt: String(existing.created_at),
+      accountStatus: existing.account_status === "suspended" ? "suspended" : "active",
     };
   }
 
@@ -457,12 +816,14 @@ export async function ensureUserProfile(
     .upsert(
       {
         user_id: authUser.id,
+        email: authUser.email ?? "",
         display_name: fallbackName,
         home_currency: fallbackCurrency,
+        last_seen_at: new Date().toISOString(),
       },
       { onConflict: "user_id" }
     )
-    .select("user_id, display_name, home_currency, created_at")
+    .select("user_id, email, display_name, home_currency, account_status, created_at")
     .single();
 
   if (error) {
@@ -475,6 +836,7 @@ export async function ensureUserProfile(
     displayName: inserted.display_name,
     homeCurrency: inserted.home_currency,
     createdAt: String(inserted.created_at),
+    accountStatus: inserted.account_status === "suspended" ? "suspended" : "active",
   };
 }
 

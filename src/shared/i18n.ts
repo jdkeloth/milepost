@@ -6,6 +6,7 @@ export interface UiStrings {
   navCards: string;
   navCalculator: string;
   navGoals: string;
+  navHelp: string;
   navAbout: string;
   navPrivacy: string;
   signIn: string;
@@ -53,6 +54,7 @@ const EN: UiStrings = {
   navCards: "Cards & Points",
   navCalculator: "Best Card",
   navGoals: "Trip Goals",
+  navHelp: "Help",
   navAbout: "About",
   navPrivacy: "Privacy",
   signIn: "Sign In",
@@ -110,6 +112,7 @@ export const I18N: Record<LanguageCode, UiStrings> = {
     navCards: "银行卡与积分",
     navCalculator: "最佳用卡",
     navGoals: "旅行目标",
+    navHelp: "帮助中心",
     navAbout: "关于我们",
     navPrivacy: "隐私政策",
     signIn: "登录",

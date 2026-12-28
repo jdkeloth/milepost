@@ -11,6 +11,7 @@ export interface UserProfile {
   displayName: string;
   homeCurrency: string;
   createdAt: string;
+  accountStatus?: "active" | "suspended";
 }
 
 export interface LoyaltyProgram {

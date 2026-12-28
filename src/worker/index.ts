@@ -2,7 +2,52 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { mapIsoToCountryCode } from "../shared/countries.ts";
 
+const SUPABASE_URL = "https://iwtnjpcoyciqoultrwrt.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3jMZgputc1RwemlYaDNafQ_Y-OqrXYf";
+
 const app = new Hono<{ Bindings: Env }>();
+
+/**
+ * Cryptographically verify that a Bearer JWT belongs to an active Milepost Creator Admin
+ * by querying Supabase Auth + public.milepost_admins RLS with the caller's own token.
+ * Requires zero service_role keys in Worker code.
+ */
+async function verifyCreatorBearer(authHeader: string | undefined): Promise<{ ok: boolean; email?: string; token?: string }> {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return { ok: false };
+  const token = authHeader.slice(7).trim();
+  if (token.length < 20) return { ok: false };
+
+  try {
+    const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!userRes.ok) return { ok: false };
+    const userObj = (await userRes.json()) as { email?: string };
+    const email = (userObj?.email || "").trim().toLowerCase();
+    if (!email) return { ok: false };
+
+    const adminRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/milepost_admins?select=email&limit=1`,
+      {
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    if (!adminRes.ok) return { ok: false };
+    const rows = (await adminRes.json()) as Array<{ email?: string }>;
+    if (Array.isArray(rows) && rows.length > 0) {
+      return { ok: true, email, token };
+    }
+    return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
 
 // Structured JSON logging for Cloudflare Workers Observability
 app.use("/api/*", async (c, next) => {
@@ -52,6 +97,256 @@ app.get("/api/geo", (c) => {
     isoCountry,
     city,
     timezone,
+  });
+});
+
+// Live Maintenance Mode public status endpoint (single source of truth: Supabase milepost_app_settings)
+app.get("/api/maintenance", async (c) => {
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/milepost_app_settings?id=eq.global&select=maintenance_enabled,maintenance_title,maintenance_message,maintenance_eta,maintenance_source,updated_at`,
+      {
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+        },
+      }
+    );
+    if (!res.ok) {
+      return c.json({
+        maintenanceEnabled: false,
+        maintenanceTitle: "We Will Be Right Back",
+        maintenanceMessage: "",
+        maintenanceEta: "",
+        maintenanceSource: "manual",
+      });
+    }
+    const rows = (await res.json()) as Array<Record<string, unknown>>;
+    const row = rows[0];
+    return c.json({
+      maintenanceEnabled: Boolean(row?.maintenance_enabled),
+      maintenanceTitle: String(row?.maintenance_title || "We Will Be Right Back"),
+      maintenanceMessage: String(row?.maintenance_message || ""),
+      maintenanceEta: String(row?.maintenance_eta || ""),
+      maintenanceSource: String(row?.maintenance_source || "manual"),
+      updatedAt: String(row?.updated_at || ""),
+    });
+  } catch {
+    return c.json({ maintenanceEnabled: false });
+  }
+});
+
+// Creator-verified Maintenance Mode switch endpoint (also callable by authorized AI/Antigravity update scripts)
+const maintenanceToggleSchema = z.object({
+  maintenanceEnabled: z.boolean(),
+  maintenanceTitle: z.string().max(120).optional(),
+  maintenanceMessage: z.string().max(600).optional(),
+  maintenanceEta: z.string().max(80).optional(),
+  maintenanceSource: z.enum(["manual", "antigravity", "google_ai"]).optional(),
+});
+
+app.post("/api/admin/maintenance", async (c) => {
+  const auth = await verifyCreatorBearer(c.req.header("Authorization"));
+  if (!auth.ok || !auth.token) {
+    return c.json({ error: "Creator authentication required." }, 401);
+  }
+  const body = await c.req.json().catch(() => null);
+  const parsed = maintenanceToggleSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Invalid maintenance settings payload." }, 400);
+  }
+
+  const patch: Record<string, unknown> = {
+    maintenance_enabled: parsed.data.maintenanceEnabled,
+    updated_at: new Date().toISOString(),
+  };
+  if (parsed.data.maintenanceTitle !== undefined) {
+    patch.maintenance_title = parsed.data.maintenanceTitle.trim() || "We Will Be Right Back";
+  }
+  if (parsed.data.maintenanceMessage !== undefined) {
+    patch.maintenance_message = parsed.data.maintenanceMessage.trim();
+  }
+  if (parsed.data.maintenanceEta !== undefined) {
+    patch.maintenance_eta = parsed.data.maintenanceEta.trim();
+  }
+  if (parsed.data.maintenanceSource !== undefined) {
+    patch.maintenance_source = parsed.data.maintenanceSource;
+  }
+
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/milepost_app_settings?id=eq.global`,
+    {
+      method: "PATCH",
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${auth.token}`,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify(patch),
+    }
+  );
+  if (!res.ok) {
+    return c.json({ error: "Could not update maintenance status." }, 500);
+  }
+  return c.json({ ok: true, updatedBy: auth.email, ...parsed.data });
+});
+
+// Privacy-first Anonymous WebApp Visit Tracker (Cloudflare D1 — zero IP, zero cookies, zero PII)
+const visitSchema = z.object({
+  path: z.string().min(1).max(200),
+  countryCode: z.string().max(16).default("global"),
+  deviceType: z.enum(["mobile", "desktop"]).default("desktop"),
+  referrerHost: z.string().max(120).default("direct"),
+  utmSource: z.string().max(80).default(""),
+  utmMedium: z.string().max(80).default(""),
+  utmCampaign: z.string().max(120).default(""),
+});
+
+app.post("/api/analytics/visit", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = visitSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false }, 400);
+  }
+
+  if (!c.env.DB) {
+    return c.json({ ok: true, stored: false });
+  }
+
+  const cf = (c.req.raw as Request & { cf?: Record<string, unknown> }).cf;
+  const isoCountry =
+    typeof cf?.country === "string" && cf.country.length === 2
+      ? cf.country.toUpperCase()
+      : parsed.data.countryCode.toUpperCase().slice(0, 2) || "XX";
+
+  const now = new Date();
+  const visitDate = now.toISOString().slice(0, 10);
+  const visitedAt = now.toISOString();
+
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO webapp_visits (visit_date, visited_at, path, country_code, iso_country, device_type, referrer_host, utm_source, utm_medium, utm_campaign)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        visitDate,
+        visitedAt,
+        parsed.data.path.slice(0, 160),
+        parsed.data.countryCode.toLowerCase().slice(0, 12),
+        isoCountry,
+        parsed.data.deviceType,
+        parsed.data.referrerHost.toLowerCase().slice(0, 100) || "direct",
+        parsed.data.utmSource.toLowerCase().slice(0, 60),
+        parsed.data.utmMedium.toLowerCase().slice(0, 60),
+        parsed.data.utmCampaign.slice(0, 100)
+      )
+      .run();
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "visit_log_error",
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+  }
+
+  return c.json({ ok: true });
+});
+
+// Creator-Only Edge Analytics Hub Summary (Cloudflare D1)
+app.get("/api/admin/analytics", async (c) => {
+  const auth = await verifyCreatorBearer(c.req.header("Authorization"));
+  if (!auth.ok) {
+    return c.json({ error: "Creator authentication required." }, 401);
+  }
+  if (!c.env.DB) {
+    return c.json({
+      totalVisits: 0,
+      last24h: 0,
+      last7d: 0,
+      last30d: 0,
+      dailySeries: [],
+      topCountries: [],
+      topPages: [],
+      devices: [],
+      topSources: [],
+      utmCampaigns: [],
+    });
+  }
+
+  const now = Date.now();
+  const iso24h = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+  const date7d = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const date14d = new Date(now - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const date30d = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const [totals, daily, countries, pages, devices, sources, utms] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN visited_at >= ? THEN 1 ELSE 0 END) AS last24h,
+         SUM(CASE WHEN visit_date >= ? THEN 1 ELSE 0 END) AS last7d,
+         SUM(CASE WHEN visit_date >= ? THEN 1 ELSE 0 END) AS last30d
+       FROM webapp_visits`
+    )
+      .bind(iso24h, date7d, date30d)
+      .first<{ total: number; last24h: number; last7d: number; last30d: number }>(),
+    c.env.DB.prepare(
+      `SELECT visit_date AS date, COUNT(*) AS visits
+       FROM webapp_visits
+       WHERE visit_date >= ?
+       GROUP BY visit_date
+       ORDER BY visit_date ASC`
+    )
+      .bind(date14d)
+      .all<{ date: string; visits: number }>(),
+    c.env.DB.prepare(
+      `SELECT iso_country AS country, COUNT(*) AS visits
+       FROM webapp_visits
+       GROUP BY iso_country
+       ORDER BY visits DESC
+       LIMIT 10`
+    ).all<{ country: string; visits: number }>(),
+    c.env.DB.prepare(
+      `SELECT path, COUNT(*) AS visits
+       FROM webapp_visits
+       GROUP BY path
+       ORDER BY visits DESC
+       LIMIT 12`
+    ).all<{ path: string; visits: number }>(),
+    c.env.DB.prepare(
+      `SELECT device_type AS device, COUNT(*) AS visits
+       FROM webapp_visits
+       GROUP BY device_type`
+    ).all<{ device: string; visits: number }>(),
+    c.env.DB.prepare(
+      `SELECT referrer_host AS source, COUNT(*) AS visits
+       FROM webapp_visits
+       GROUP BY referrer_host
+       ORDER BY visits DESC
+       LIMIT 8`
+    ).all<{ source: string; visits: number }>(),
+    c.env.DB.prepare(
+      `SELECT utm_source AS source, utm_medium AS medium, utm_campaign AS campaign, COUNT(*) AS visits
+       FROM webapp_visits
+       WHERE utm_source <> '' OR utm_campaign <> ''
+       GROUP BY utm_source, utm_medium, utm_campaign
+       ORDER BY visits DESC
+       LIMIT 12`
+    ).all<{ source: string; medium: string; campaign: string; visits: number }>(),
+  ]);
+
+  return c.json({
+    totalVisits: Number(totals?.total || 0),
+    last24h: Number(totals?.last24h || 0),
+    last7d: Number(totals?.last7d || 0),
+    last30d: Number(totals?.last30d || 0),
+    dailySeries: daily.results ?? [],
+    topCountries: countries.results ?? [],
+    topPages: pages.results ?? [],
+    devices: devices.results ?? [],
+    topSources: sources.results ?? [],
+    utmCampaigns: utms.results ?? [],
   });
 });
 
