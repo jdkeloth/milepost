@@ -18,6 +18,7 @@ import {
 import type { CardPreset, ProgramPreset } from "../../shared/presets.ts";
 import { COUNTRY_LIST, type CountryCode } from "../../shared/countries.ts";
 import { submitCardRequest } from "../lib/api.ts";
+import { FEATURED_BANK_LOGOS } from "../lib/brandLogos.ts";
 import { BrandEmblemBadge, CreditCardGraphic } from "./CardVisual.tsx";
 import { PageLink } from "./DetailViews.tsx";
 
@@ -61,6 +62,7 @@ export function PortfolioView({
 }: PortfolioViewProps) {
   // Show ALL global cards right on the page (local country sorted first!)
   const [regionFilter, setRegionFilter] = useState<string>("All");
+  const [bankFilter, setBankFilter] = useState<string>("all");
   const [cardSearch, setCardSearch] = useState("");
   const [brandTypeFilter, setBrandTypeFilter] = useState<string>("all");
   const [busyPresetId, setBusyPresetId] = useState<string | null>(null);
@@ -280,6 +282,10 @@ export function PortfolioView({
       .filter((c) => {
         const matchRegion = regionFilter === "All" || c.region === regionFilter;
         if (!matchRegion) return false;
+        if (bankFilter !== "all") {
+          const hay = `${c.issuer} ${c.name} ${c.defaultProgramPresetId}`.toLowerCase();
+          if (!hay.includes(bankFilter)) return false;
+        }
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
@@ -294,7 +300,7 @@ export function PortfolioView({
         const bLocal = b.countryCode === countryCode ? 0 : 1;
         return aLocal - bLocal;
       });
-  }, [catalogCards, regionFilter, cardSearch, countryCode]);
+  }, [catalogCards, regionFilter, bankFilter, cardSearch, countryCode]);
 
   const displayedBrands = useMemo(() => {
     return catalogPrograms.filter(
@@ -457,6 +463,62 @@ export function PortfolioView({
               <span className="opacity-65 font-mono text-[10px]">({reg.count})</span>
             </button>
           ))}
+        </div>
+
+        {/* Official Bank & Card Brand Logo Showcase Strip */}
+        <div className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#5C5850]">
+              Official Card &amp; Bank Brands — Tap a brand logo to filter
+            </p>
+            {bankFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => setBankFilter("all")}
+                className="text-xs font-medium text-[#C85A32] hover:underline cursor-pointer"
+              >
+                Show All Brands ×
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setBankFilter("all")}
+              className={`h-10 px-3.5 rounded-[5px] border text-xs font-medium transition cursor-pointer ${
+                bankFilter === "all"
+                  ? "bg-[#171614] text-[#FAF7F2] border-[#171614]"
+                  : "bg-[#FAF7F2] text-[#5C5850] border-[#E5DFD3] hover:border-[#171614]"
+              }`}
+            >
+              All Brands
+            </button>
+            {FEATURED_BANK_LOGOS.map((brand) => {
+              const active = bankFilter === brand.filterKey;
+              return (
+                <button
+                  key={brand.slug}
+                  type="button"
+                  onClick={() =>
+                    setBankFilter(active ? "all" : brand.filterKey)
+                  }
+                  title={`Filter by ${brand.label}`}
+                  className={`h-10 px-3 rounded-[5px] border bg-[#FFFFFF] inline-flex items-center justify-center gap-2 transition cursor-pointer ${
+                    active
+                      ? "border-[#C85A32] ring-2 ring-[#C85A32]/25 shadow-xs"
+                      : "border-[#E5DFD3] hover:border-[#171614]"
+                  }`}
+                >
+                  <img
+                    src={brand.src}
+                    alt={brand.label}
+                    loading="lazy"
+                    className="h-5 w-auto max-w-[74px] object-contain"
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Optional Community Card Request Box */}

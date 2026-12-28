@@ -1152,9 +1152,19 @@ export function App() {
             </PageLink>
           </div>
 
-          <p className="text-xs font-medium text-[#171614]">
-            {strings.footerStudio}
-          </p>
+          <a
+            href="https://chee-loong-studios.clappstudio.workers.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2.5 text-xs font-medium text-[#171614] hover:text-[#C85A32] transition group"
+          >
+            <img
+              src="/chee-loong-logo.png"
+              alt="Chee Loong App Studios Logo"
+              className="w-7 h-7 rounded-[6px] object-contain shrink-0 shadow-[0_2px_6px_rgba(23,22,20,0.12)] group-hover:scale-105 transition-transform"
+            />
+            <span>{strings.footerStudio}</span>
+          </a>
         </div>
       </footer>
 

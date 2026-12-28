@@ -1,4 +1,9 @@
 import type { CardNetwork, CardVisualStyle } from "../../shared/presets.ts";
+import {
+  resolveCardBrandLogos,
+  resolveNetworkLogo,
+  resolveProgramBrandLogo,
+} from "../lib/brandLogos.ts";
 
 interface VisualPalette {
   bg: string;
@@ -155,6 +160,7 @@ export function inferCardStyle(name: string, issuer: string): {
   const s = `${name} ${issuer}`.toLowerCase();
   let style: CardVisualStyle = "obsidian";
   if (s.includes("yuu")) style = "yuu_teal";
+  else if (s.includes("posb")) style = "sapphire";
   else if (s.includes("woolworths") || s.includes("everyday rewards")) style = "woolworths_green";
   else if (s.includes("flybuys") || s.includes("coles")) style = "flybuys_blue";
   else if (s.includes("krisflyer uob") || s.includes("british airways") || s.includes("hyatt") || s.includes("avion")) style = "navy_gold";
@@ -173,67 +179,50 @@ export function inferCardStyle(name: string, issuer: string): {
 
   let network: CardNetwork = "visa";
   if (s.includes("amex") || s.includes("american express")) network = "amex";
-  else if (s.includes("mastercard") || s.includes("world") || s.includes("krisflyer uob") || s.includes("citi rewards") || s.includes("cathay") || s.includes("bilt") || s.includes("barclaycard") || s.includes("virgin") || s.includes("flybuys") || s.includes("commbank") || s.includes("westpac") || s.includes("premier platinum")) network = "mastercard";
+  else if (s.includes("mastercard") || s.includes("posb") || s.includes("world") || s.includes("krisflyer uob") || s.includes("citi rewards") || s.includes("cathay") || s.includes("bilt") || s.includes("barclaycard") || s.includes("virgin") || s.includes("flybuys") || s.includes("commbank") || s.includes("westpac") || s.includes("premier platinum")) network = "mastercard";
   else if (s.includes("jcb") || s.includes("jal ")) network = "jcb";
   else if (s.includes("everyday rewards")) network = "loyalty";
 
   return { style, network };
 }
 
-function NetworkEmblem({ network, light }: { network: CardNetwork; light: boolean }) {
-  if (network === "mastercard") {
+function OfficialNetworkLogo({
+  network,
+  light,
+  compact,
+}: {
+  network: CardNetwork;
+  light: boolean;
+  compact: boolean;
+}) {
+  const logo = resolveNetworkLogo(network);
+  if (logo) {
     return (
-      <svg viewBox="0 0 38 24" className="w-8 h-5" aria-label="Mastercard">
-        <circle cx="14" cy="12" r="8.5" fill="#EB001B" fillOpacity="0.92" />
-        <circle cx="24" cy="12" r="8.5" fill="#F79E1B" fillOpacity="0.88" />
-      </svg>
-    );
-  }
-  if (network === "amex") {
-    return (
-      <span
-        className={`text-[9px] font-bold tracking-[0.14em] px-1.5 py-0.5 border rounded-[2px] ${
-          light ? "border-white/50 text-white" : "border-black/40 text-black/80"
-        }`}
-      >
-        AMEX
-      </span>
-    );
-  }
-  if (network === "jcb") {
-    return (
-      <span className="inline-flex items-center text-[9px] font-bold tracking-wider rounded-[2px] overflow-hidden">
-        <span className="bg-[#0E4C96] text-white px-1 py-0.5">J</span>
-        <span className="bg-[#C8102E] text-white px-1 py-0.5">C</span>
-        <span className="bg-[#1B7F3A] text-white px-1 py-0.5">B</span>
-      </span>
-    );
-  }
-  if (network === "loyalty") {
-    return (
-      <span
-        className={`text-[9px] font-semibold uppercase tracking-[0.16em] px-1.5 py-0.5 rounded-[2px] ${
-          light ? "bg-white/18 text-white" : "bg-black/10 text-black/80"
-        }`}
-      >
-        REWARDS
+      <span className="inline-flex items-center justify-center bg-white/95 rounded-[4px] px-1.5 py-0.5 shadow-xs">
+        <img
+          src={logo.src}
+          alt={logo.label}
+          loading="lazy"
+          className={compact ? "h-3.5 w-auto max-w-[36px] object-contain" : "h-4 w-auto max-w-[44px] object-contain"}
+        />
       </span>
     );
   }
   return (
     <span
-      className={`font-serif italic font-bold text-sm tracking-tight ${
-        light ? "text-white/95" : "text-black/85"
+      className={`text-[9px] font-semibold uppercase tracking-[0.14em] px-1.5 py-0.5 rounded-[3px] ${
+        light ? "bg-white/20 text-white" : "bg-black/10 text-black/80"
       }`}
     >
-      VISA
+      REWARDS
     </span>
   );
 }
 
 /**
- * Realistic ISO-proportioned (1.586:1) credit / rewards card graphic with bespoke textures,
- * metallic EMV chip, contactless waves, issuer brand mark, and card network emblem.
+ * ISO-proportioned (1.586:1) credit / rewards card graphic displaying the
+ * exact official bank & co-brand logos (UOB, DBS, POSB, AMEX, Citi, HSBC, Qantas, etc.)
+ * plus authentic network logos (Visa, Mastercard, Amex, JCB).
  */
 export function CreditCardGraphic({
   name,
@@ -260,20 +249,22 @@ export function CreditCardGraphic({
   const styleKey = visualStyle ?? inferred.style;
   const net = network ?? inferred.network;
   const pal = CARD_PALETTES[styleKey] ?? CARD_PALETTES.obsidian;
-  const isLightText = pal.text.startsWith("#F") || pal.text.startsWith("#W") || pal.text === "#FFFFFF";
+  const isLightText =
+    pal.text.startsWith("#F") || pal.text.startsWith("#W") || pal.text === "#FFFFFF";
+  const brandLogos = resolveCardBrandLogos(issuer, name);
 
   return (
     <div
       style={{ background: pal.bg, color: pal.text }}
       className={`relative aspect-[1.586/1] w-full rounded-[10px] overflow-hidden select-none shadow-[0_12px_28px_rgba(23,22,20,0.18)] border border-white/15 flex flex-col justify-between ${
-        compact ? "p-3.5" : "p-5"
+        compact ? "p-3.5" : "p-4.5 sm:p-5"
       }`}
     >
-      {/* Bespoke Geometric Card Surface Artwork (SVG) */}
+      {/* Subtle Geometric Card Surface Pattern */}
       <svg
         viewBox="0 0 320 200"
         fill="none"
-        className="absolute inset-0 w-full h-full pointer-events-none opacity-30"
+        className="absolute inset-0 w-full h-full pointer-events-none opacity-25"
         preserveAspectRatio="none"
         aria-hidden="true"
       >
@@ -282,7 +273,6 @@ export function CreditCardGraphic({
             <circle cx="255" cy="95" r="78" stroke={pal.accent} strokeWidth="0.9" />
             <circle cx="255" cy="95" r="62" stroke={pal.accent} strokeWidth="0.7" />
             <circle cx="255" cy="95" r="46" stroke={pal.accent} strokeWidth="0.6" />
-            <circle cx="255" cy="95" r="30" stroke={pal.accent} strokeWidth="0.6" />
           </>
         )}
         {pal.pattern === "batik" && (
@@ -290,14 +280,12 @@ export function CreditCardGraphic({
             <path d="M180 -10 Q250 100 175 210" stroke={pal.accent} strokeWidth="1.2" />
             <path d="M210 -10 Q285 100 205 210" stroke={pal.accent} strokeWidth="1.1" />
             <path d="M240 -10 Q315 100 235 210" stroke={pal.accent} strokeWidth="0.9" />
-            <path d="M260 40 L272 52 L260 64 L248 52 Z" stroke={pal.accent} strokeWidth="1" />
           </>
         )}
         {pal.pattern === "waves" && (
           <>
             <path d="M-10 140 Q90 90 185 138 T335 125" stroke={pal.accent} strokeWidth="1.2" />
             <path d="M-10 162 Q95 112 195 158 T335 145" stroke={pal.accent} strokeWidth="1" />
-            <path d="M-10 184 Q100 134 205 178 T335 168" stroke={pal.accent} strokeWidth="0.8" />
           </>
         )}
         {pal.pattern === "horizon" && (
@@ -317,46 +305,68 @@ export function CreditCardGraphic({
             <line x1="210" y1="0" x2="210" y2="200" stroke={pal.accent} strokeWidth="0.6" />
             <line x1="255" y1="0" x2="255" y2="200" stroke={pal.accent} strokeWidth="0.6" />
             <line x1="0" y1="125" x2="320" y2="125" stroke={pal.accent} strokeWidth="0.6" />
-            <circle cx="255" cy="125" r="34" stroke={pal.accent} strokeWidth="0.9" />
           </>
         )}
       </svg>
 
-      {/* Subtle diagonal glass highlight */}
+      {/* Subtle sheen */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            "linear-gradient(120deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.14) 100%)",
+            "linear-gradient(120deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.14) 100%)",
         }}
       />
 
-      {/* Top Row: Issuer Brand + Currency/Tier */}
+      {/* Top Row: Authentic Official Bank & Co-Brand Logos (Unaltered) + Top Earn Rate */}
       <div className="relative z-10 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p
-            style={{ color: pal.accent }}
-            className={`font-semibold uppercase tracking-[0.16em] truncate ${
-              compact ? "text-[8px]" : "text-[10px]"
-            }`}
-          >
-            {issuer}
-          </p>
-          {!compact && cardTier && (
-            <p style={{ color: pal.subtext }} className="text-[10px] mt-0.5 opacity-85">
-              {cardTier}
+        {brandLogos.length > 0 ? (
+          <div className="inline-flex items-center gap-1.5 bg-white/96 rounded-[5px] px-2 py-1 shadow-[0_2px_8px_rgba(0,0,0,0.14)] max-w-[68%]">
+            {brandLogos.map((logo, idx) => (
+              <span key={logo.src} className="inline-flex items-center gap-1.5">
+                {idx > 0 && <span className="text-[#C8C2B6] text-[10px] font-light">×</span>}
+                <img
+                  src={logo.src}
+                  alt={logo.label}
+                  loading="lazy"
+                  className={
+                    compact
+                      ? "h-3.5 w-auto max-w-[54px] object-contain"
+                      : "h-[18px] w-auto max-w-[76px] object-contain"
+                  }
+                />
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className="min-w-0">
+            <p
+              style={{ color: pal.accent }}
+              className={`font-semibold uppercase tracking-[0.14em] truncate ${
+                compact ? "text-[8px]" : "text-[10px]"
+              }`}
+            >
+              {issuer}
             </p>
+          </div>
+        )}
+
+        <div className="flex flex-col items-end gap-0.5 shrink-0">
+          {topRateLabel && (
+            <span
+              className={`font-mono font-semibold rounded-[3px] ${
+                compact ? "text-[9px] px-1.5 py-0.5" : "text-[10px] px-2 py-0.5"
+              } ${isLightText ? "bg-white/18 text-white" : "bg-black/12 text-black"}`}
+            >
+              {topRateLabel}
+            </span>
+          )}
+          {!compact && cardTier && (
+            <span style={{ color: pal.subtext }} className="text-[9px] uppercase tracking-[0.14em] opacity-85">
+              {cardTier}
+            </span>
           )}
         </div>
-        {topRateLabel && (
-          <span
-            className={`font-mono font-semibold rounded-[3px] shrink-0 ${
-              compact ? "text-[9px] px-1.5 py-0.5" : "text-[10px] px-2 py-0.5"
-            } ${isLightText ? "bg-white/15 text-white" : "bg-black/10 text-black"}`}
-          >
-            {topRateLabel}
-          </span>
-        )}
       </div>
 
       {/* Middle Row: Realistic EMV Metallic Chip + Contactless Waves */}
@@ -386,12 +396,12 @@ export function CreditCardGraphic({
         </svg>
       </div>
 
-      {/* Bottom Row: Card Name, Rewards Brand & Network Emblem */}
+      {/* Bottom Row: Card Name, Rewards Brand & Authentic Network Logo */}
       <div className="relative z-10 flex items-end justify-between gap-2">
         <div className="min-w-0">
           <p
             className={`font-editorial font-medium leading-tight truncate ${
-              compact ? "text-xs" : "text-[16px]"
+              compact ? "text-xs" : "text-[15px]"
             }`}
           >
             {name}
@@ -406,7 +416,7 @@ export function CreditCardGraphic({
           </p>
         </div>
         <div className="shrink-0">
-          <NetworkEmblem network={net} light={isLightText} />
+          <OfficialNetworkLogo network={net} light={isLightText} compact={compact} />
         </div>
       </div>
     </div>
@@ -414,7 +424,8 @@ export function CreditCardGraphic({
 }
 
 /**
- * Bespoke Airline / Bank / Retail Rewards Brand Emblem Badge.
+ * Official Airline / Bank / Retail Rewards Brand Emblem displaying the
+ * exact authentic brand logo (falling back to a clean monogram only for custom user brands).
  */
 export function BrandEmblemBadge({
   name,
@@ -433,6 +444,31 @@ export function BrandEmblemBadge({
   brandCode?: string;
   size?: "sm" | "md" | "lg";
 }) {
+  const official = resolveProgramBrandLogo(name, shortName);
+
+  const dims =
+    size === "lg"
+      ? "w-16 h-14 p-2 rounded-[8px]"
+      : size === "sm"
+        ? "w-9 h-8 p-1 rounded-[5px]"
+        : "w-14 h-11 p-1.5 rounded-[7px]";
+
+  if (official) {
+    return (
+      <div
+        title={name}
+        className={`${dims} shrink-0 bg-[#FFFFFF] border border-[#E5DFD3] flex items-center justify-center shadow-[0_2px_6px_rgba(23,22,20,0.05)] overflow-hidden`}
+      >
+        <img
+          src={official.src}
+          alt={official.label}
+          loading="lazy"
+          className="w-full h-full object-contain"
+        />
+      </div>
+    );
+  }
+
   const code =
     brandCode ||
     shortName
@@ -440,7 +476,7 @@ export function BrandEmblemBadge({
       .slice(0, 3)
       .toUpperCase();
 
-  const dims =
+  const fallbackDims =
     size === "lg"
       ? "w-14 h-14 text-base rounded-[10px]"
       : size === "sm"
@@ -453,7 +489,7 @@ export function BrandEmblemBadge({
         background: `linear-gradient(135deg, ${brandPrimary} 0%, ${brandPrimary}DD 70%, ${brandSecondary}88 100%)`,
       }}
       title={name}
-      className={`${dims} shrink-0 relative overflow-hidden flex flex-col items-center justify-center text-white font-mono font-semibold tracking-wider shadow-sm border border-black/10`}
+      className={`${fallbackDims} shrink-0 relative overflow-hidden flex flex-col items-center justify-center text-white font-mono font-semibold tracking-wider shadow-sm border border-black/10`}
     >
       <span
         style={{ backgroundColor: brandSecondary }}

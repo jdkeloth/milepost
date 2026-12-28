@@ -9,7 +9,11 @@ import {
   markPendingGuestImport,
   saveGuestWorkspace,
 } from "../lib/api.ts";
-import { supabase } from "../lib/supabase.ts";
+import {
+  SUPABASE_PUBLISHABLE_KEY,
+  SUPABASE_URL,
+  supabase,
+} from "../lib/supabase.ts";
 import { BrandMark } from "./BrandMark.tsx";
 
 export type AuthModalMode =
@@ -75,6 +79,8 @@ export function AuthModal({
   const [carryGuestData, setCarryGuestData] = useState(true);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [showGoogleSetupHelp, setShowGoogleSetupHelp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -91,6 +97,22 @@ export function AuthModal({
       setCurrency(user?.homeCurrency ?? homeCurrency);
       setError(null);
       setNotice(null);
+      setShowGoogleSetupHelp(false);
+
+      // Probe live Supabase Auth settings so Google Sign-In activates automatically once toggled on
+      // and never redirects to a raw 400 JSON error page while disabled.
+      void fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { external?: { google?: boolean } } | null) => {
+          if (data?.external && typeof data.external.google === "boolean") {
+            setGoogleEnabled(data.external.google);
+          }
+        })
+        .catch(() => {
+          // Leave null so click handler checks again
+        });
     }
   }, [open, initialMode, user, homeCurrency]);
 
@@ -110,16 +132,46 @@ export function AuthModal({
     setNotice(null);
     setGoogleLoading(true);
     try {
+      // Live pre-flight check against Supabase Auth settings to prevent raw 400 provider JSON redirect
+      let isEnabled = googleEnabled;
+      if (isEnabled !== true) {
+        const settingsRes = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+          headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
+        });
+        if (settingsRes.ok) {
+          const settingsData = (await settingsRes.json()) as {
+            external?: { google?: boolean };
+          };
+          isEnabled = Boolean(settingsData?.external?.google);
+          setGoogleEnabled(isEnabled);
+        }
+      }
+
+      if (isEnabled === false) {
+        setShowGoogleSetupHelp(true);
+        setError(
+          "Google Sign-In is currently switched off in Supabase Auth. Use Email + Password or a One-Click Magic Link below right now, or enable Google OAuth in your Supabase project settings."
+        );
+        setGoogleLoading(false);
+        return;
+      }
+
       if (carryGuestData) {
         saveGuestWorkspace(currentWorkspace);
         markPendingGuestImport(true);
       } else {
         markPendingGuestImport(false);
       }
+
+      const redirectUrl = `${window.location.origin}${window.location.pathname}`;
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: redirectUrl,
+          queryParams: {
+            access_type: "offline",
+            prompt: "select_account",
+          },
         },
       });
       if (oauthErr) {
@@ -130,9 +182,10 @@ export function AuthModal({
         err instanceof Error ? err.message : "Could not launch Google Sign-In.";
       setError(
         msg.toLowerCase().includes("provider is not enabled")
-          ? "Google Sign-In is ready in Milepost — toggle Google on in Supabase Dashboard → Authentication → Providers to activate it."
+          ? "Google Sign-In needs to be enabled in Supabase Dashboard → Authentication → Providers → Google."
           : msg
       );
+      setShowGoogleSetupHelp(true);
       setGoogleLoading(false);
     }
   }
@@ -349,8 +402,30 @@ export function AuthModal({
         {/* Body */}
         <div className="p-7">
           {error && (
-            <div className="mb-5 px-3.5 py-2.5 text-xs bg-[#F7EBEB] text-[#8E3B3B] border border-[#E5C5C5] rounded-[2px] leading-relaxed">
-              {error}
+            <div className="mb-5 px-3.5 py-2.5 text-xs bg-[#F7EBEB] text-[#8E3B3B] border border-[#E5C5C5] rounded-[2px] leading-relaxed space-y-2">
+              <p>{error}</p>
+              {showGoogleSetupHelp && (
+                <div className="pt-2 border-t border-[#E5C5C5] text-[11px] text-[#5C3A3A] space-y-1">
+                  <p className="font-semibold">Creator activation (2 minutes, no redeploy needed):</p>
+                  <p>
+                    1. Add Callback URI in Google Cloud OAuth:{" "}
+                    <code className="bg-white/80 px-1 py-0.5 rounded font-mono text-[10px]">
+                      https://iwtnjpcoyciqoultrwrt.supabase.co/auth/v1/callback
+                    </code>
+                  </p>
+                  <p>
+                    2. Enable Google &amp; paste Client ID + Secret in{" "}
+                    <a
+                      href="https://supabase.com/dashboard/project/iwtnjpcoyciqoultrwrt/auth/providers"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-semibold"
+                    >
+                      Supabase Auth Providers ↗
+                    </a>
+                  </p>
+                </div>
+              )}
             </div>
           )}
           {notice && (

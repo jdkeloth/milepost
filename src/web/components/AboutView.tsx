@@ -35,7 +35,7 @@ export function AboutView({
             Milepost removes the spreadsheet headaches so anyone can track, compare, and redeem
             travel rewards effortlessly.
           </p>
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <PageLink
               href={countryPrefix}
               onNavigateHref={onNavigateHref}
@@ -51,6 +51,19 @@ export function AboutView({
             >
               Browse Global Cards ({cardCount}+)
             </PageLink>
+            <a
+              href="https://chee-loong-studios.clappstudio.workers.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#171614] rounded-[4px] text-[#171614] transition"
+            >
+              <img
+                src="/chee-loong-logo.png"
+                alt="Chee Loong App Studios"
+                className="w-5 h-5 rounded-[4px] object-contain"
+              />
+              Chee Loong App Studios ↗
+            </a>
           </div>
         </div>
 
