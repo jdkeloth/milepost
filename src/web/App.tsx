@@ -1273,7 +1273,7 @@ export function App() {
 
       {/* Editorial Masthead Navigation (Real <a> Page Links) */}
       <header className="sticky top-0 z-30 bg-[#FAF7F2]/94 backdrop-blur-md border-b border-[#E5DFD3]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-16 sm:h-[74px] flex items-center justify-between gap-3">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 sm:h-[74px] flex items-center justify-between gap-2.5">
           <PageLink
             href={countryPrefix}
             onNavigateHref={navigateHref}
@@ -1284,7 +1284,7 @@ export function App() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-4 xl:gap-5"
+            className="hidden xl:flex items-center gap-4"
           >
             {NAV_ITEMS.map((item) => {
               const active = activeNavKey === item.id;
@@ -1293,7 +1293,7 @@ export function App() {
                   key={item.id}
                   href={item.href}
                   onNavigateHref={navigateHref}
-                  className={`py-2 text-xs uppercase tracking-[0.12em] transition border-b-2 whitespace-nowrap ${
+                  className={`py-2 text-[11px] uppercase tracking-[0.11em] transition border-b-2 whitespace-nowrap ${
                     active
                       ? "border-[#C85A32] text-[#171614] font-semibold"
                       : "border-transparent text-[#5C5850] hover:text-[#171614]"
@@ -1306,14 +1306,14 @@ export function App() {
           </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-2 py-1">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="hidden md:flex items-center bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-2 py-1">
               <Globe2 className="w-3.5 h-3.5 text-[#C85A32] mr-1 shrink-0" strokeWidth={1.7} />
               <select
                 aria-label={strings.countryLabel}
                 value={countryCode}
                 onChange={(e) => handleSwitchCountry(e.target.value as CountryCode)}
-                className="text-[11px] font-medium text-[#171614] bg-transparent focus:outline-none cursor-pointer"
+                className="text-[11px] font-medium text-[#171614] bg-transparent focus:outline-none cursor-pointer max-w-[118px]"
               >
                 {COUNTRY_LIST.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -1324,13 +1324,13 @@ export function App() {
             </div>
 
             {countryConfig.languages.length > 1 && (
-              <div className="hidden sm:flex items-center bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-2 py-1">
+              <div className="hidden md:flex items-center bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-2 py-1">
                 <Languages className="w-3.5 h-3.5 text-[#1B6B5A] mr-1 shrink-0" strokeWidth={1.7} />
                 <select
                   aria-label={strings.languageLabel}
                   value={language}
                   onChange={(e) => handleSwitchLanguage(e.target.value as LanguageCode)}
-                  className="text-[11px] font-medium text-[#171614] bg-transparent focus:outline-none cursor-pointer"
+                  className="text-[11px] font-medium text-[#171614] bg-transparent focus:outline-none cursor-pointer max-w-[92px]"
                 >
                   {countryConfig.languages.map((code) => (
                     <option key={code} value={code}>
@@ -1375,14 +1375,14 @@ export function App() {
                 </span>
               </button>
             ) : (
-              <div className="flex items-center gap-2 relative">
+              <div className="flex items-center gap-1.5 relative">
                 {/* Menu Button with Log In Right Next to It (Pre-Login UX) */}
                 <button
                   type="button"
                   onClick={() => setMenuOpen((v) => !v)}
                   aria-expanded={menuOpen}
                   aria-label="Open navigation menu"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#FFFFFF] border border-[#D5CEC0] hover:border-[#171614] text-[#171614] rounded-[4px] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FFFFFF] border border-[#D5CEC0] hover:border-[#171614] text-[#171614] rounded-[4px] transition cursor-pointer whitespace-nowrap"
                 >
                   {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                   <span>Menu</span>
@@ -1394,21 +1394,10 @@ export function App() {
                     setAuthModalMode("login");
                     setAuthModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#171614] hover:bg-[#C85A32] text-[#FAF7F2] rounded-[4px] transition cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#171614] hover:bg-[#C85A32] text-[#FAF7F2] rounded-[4px] transition cursor-pointer whitespace-nowrap"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   <span>Log In</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setAuthModalMode("register");
-                    setAuthModalOpen(true);
-                  }}
-                  className="hidden sm:inline-flex mp-btn-accent text-xs py-2 px-3.5 whitespace-nowrap cursor-pointer"
-                >
-                  Sign Up
                 </button>
 
                 {/* Pre-Login Editorial Dropdown Menu */}
@@ -1488,7 +1477,7 @@ export function App() {
         </div>
 
         {/* Mobile Nav + Country/Language Bar */}
-        <div className="lg:hidden border-t border-[#E5DFD3] px-4 flex items-center justify-between gap-3 overflow-x-auto">
+        <div className="xl:hidden border-t border-[#E5DFD3] px-4 flex items-center justify-between gap-3 overflow-x-auto">
           <div className="flex items-center gap-4">
             {NAV_ITEMS.map((item) => {
               const active = activeNavKey === item.id;
