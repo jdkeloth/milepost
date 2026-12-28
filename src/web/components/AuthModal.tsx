@@ -76,7 +76,7 @@ export function AuthModal({
   const [newPassword, setNewPassword] = useState("");
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [currency, setCurrency] = useState(user?.homeCurrency ?? homeCurrency);
-  const [carryGuestData, setCarryGuestData] = useState(true);
+  const [carryGuestData, setCarryGuestData] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
@@ -684,19 +684,26 @@ export function AuthModal({
                 )}
 
                 {(activeMode === "register" || activeMode === "magic") && (
-                  <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={carryGuestData}
-                      onChange={(e) => setCarryGuestData(e.target.checked)}
-                      className="mt-0.5 accent-[#171614]"
-                    />
-                    <span className="text-xs text-[#66625B] leading-relaxed">
-                      Import my current workspace ({currentWorkspace.cards.length} cards &amp;{" "}
-                      {currentWorkspace.transactions.length} transactions) into my
-                      Supabase account on first login.
-                    </span>
-                  </label>
+                  <div className="space-y-2 pt-1">
+                    <div className="p-3 bg-[#F4F8F5] border border-[#D4E7DF] rounded-[5px] text-[11px] text-[#1E473B] leading-relaxed">
+                      <strong>Starts fresh at 0 miles:</strong> After signing in, we&apos;ll ask
+                      which credit, debit, or loyalty cards you want to add to your personal wallet.
+                    </div>
+                    {currentWorkspace.transactions.length > 0 && (
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={carryGuestData}
+                          onChange={(e) => setCarryGuestData(e.target.checked)}
+                          className="mt-0.5 accent-[#171614]"
+                        />
+                        <span className="text-[11px] text-[#66625B] leading-relaxed">
+                          Optional: copy sandbox demo entries ({currentWorkspace.cards.length} cards)
+                          instead of starting at 0 miles.
+                        </span>
+                      </label>
+                    )}
+                  </div>
                 )}
 
                 <button

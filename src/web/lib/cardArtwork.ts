@@ -34,7 +34,16 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "dbs-safra-debit": { src: "/cards/dbs-safra-debit.webp", layout: "iso" },
   "dbs-visa-debit": { src: "/cards/dbs-visa-debit.webp", layout: "iso" },
   "uob-kf-debit": { src: "/cards/uob-kf-debit.png", layout: "iso" },
+  "uob-one-debit": { src: "/cards/uob-one-debit.webp", layout: "contain" },
+  "uob-fx-plus-debit": { src: "/cards/uob-fx-plus-debit.jpg", layout: "iso" },
+  "uob-ladys-debit": { src: "/cards/uob-ladys-debit.webp", layout: "iso" },
+  "trust-link-debit": { src: "/cards/trust-link-debit.webp", layout: "iso" },
+  "ocbc-debit-sg": { src: "/cards/ocbc-debit-sg.webp", layout: "iso" },
   "ocbc-frank-debit": { src: "/cards/ocbc-frank-debit.webp", layout: "iso" },
+  "gxs-debit-sg": { src: "/cards/gxs-debit-sg.webp", layout: "vertical" },
+  "youtrip-sg": { src: "/cards/youtrip-sg.webp", layout: "iso" },
+  "wise-debit-global": { src: "/cards/wise-debit-global.webp", layout: "contain" },
+  "revolut-debit-global": { src: "/cards/revolut-debit-global.webp", layout: "iso" },
   "hsbc-ega-debit-sg": { src: "/cards/hsbc-ega-debit-sg.webp", layout: "iso" },
 
   // Australia (11)
@@ -69,6 +78,7 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "virgin-reward-plus": { src: "/cards/virgin-reward-plus.png", layout: "iso" },
   "hsbc-premier-we-uk": { src: "/cards/hsbc-premier-we-uk.png", layout: "vertical" },
   "barclays-premier-debit-uk": { src: "/cards/barclays-premier-debit-uk.png", layout: "vertical" },
+  "hsbc-global-money-uk": { src: "/cards/hsbc-global-money-uk.png", layout: "vertical" },
 
   // Hong Kong (3)
   "sc-cathay": { src: "/cards/sc-cathay.webp", layout: "iso" },
@@ -123,6 +133,17 @@ for (const preset of CARD_PRESETS) {
 }
 
 const KEYWORD_ALIASES: Array<[string[], string]> = [
+  [["uob", "one", "debit"], "uob-one-debit"],
+  [["uob", "fx"], "uob-fx-plus-debit"],
+  [["mighty", "fx"], "uob-fx-plus-debit"],
+  [["uob", "lady", "debit"], "uob-ladys-debit"],
+  [["trust", "link"], "trust-link-debit"],
+  [["ocbc", "debit"], "ocbc-debit-sg"],
+  [["gxs", "debit"], "gxs-debit-sg"],
+  [["youtrip"], "youtrip-sg"],
+  [["wise", "debit"], "wise-debit-global"],
+  [["revolut"], "revolut-debit-global"],
+  [["global", "money", "debit"], "hsbc-global-money-uk"],
   [["passion", "posb"], "posb-passion"],
   [["dbs", "takashimaya"], "dbs-takashimaya"],
   [["dbs", "unionpay"], "dbs-unionpay"],

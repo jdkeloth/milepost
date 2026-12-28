@@ -3,7 +3,9 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Bot,
   Check,
+  Code2,
   Copy,
   Crown,
   ExternalLink,
@@ -12,9 +14,11 @@ import {
   Lock,
   LogOut,
   Megaphone,
+  Play,
   Plus,
   Power,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -22,28 +26,35 @@ import {
   Sparkles,
   Trash2,
   Users,
+  Wand2,
 } from "lucide-react";
 import { COUNTRY_LIST, type CountryCode } from "../../shared/countries.ts";
 import type { CardCategory, RoundingMode, UserProfile } from "../../shared/types.ts";
 import type { CardPreset, ProgramPreset } from "../../shared/presets.ts";
 import {
   addAdminEmail,
+  applyAiPatchAction,
   checkIsCreator,
+  deleteAiPatch,
   ensureUserProfile,
   fetchAdminEmails,
   fetchAdminUsers,
+  fetchAllAiPatches,
   fetchAllSupportTickets,
   fetchCardRequests,
   fetchCreatorAnalytics,
+  generateAiCodePatch,
   loadOrSeedWorkspace,
   publishCatalogCard,
   removeAdminEmail,
+  runAiAutopilotSweep,
   updateAdminUser,
   updateAppSettings,
   updateCardRequestStatus,
   updateSupportTicket,
   type AdCampaignItem,
   type AdminUserRecord,
+  type AiCodePatchItem,
   type CardRequestItem,
   type CreatorAnalyticsSummary,
   type GlobalAppSettings,
@@ -57,6 +68,7 @@ import { PageLink } from "./DetailViews.tsx";
 
 type HubTab =
   | "maintenance"
+  | "aicoder"
   | "growth"
   | "users"
   | "support"
@@ -210,6 +222,15 @@ export function CreatorHubPage({
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [requests, setRequests] = useState<CardRequestItem[]>([]);
 
+  // Built-in AI WebApp Coder & Auto-Patcher
+  const [aiPatches, setAiPatches] = useState<AiCodePatchItem[]>([]);
+  const [aiAutopilot, setAiAutopilot] = useState(Boolean(settings.aiAutopilotEnabled));
+  const [aiAutoAddCards, setAiAutoAddCards] = useState(Boolean(settings.aiCoderAutoAddCards ?? true));
+  const [aiInstruction, setAiInstruction] = useState("");
+  const [aiAutoApply, setAiAutoApply] = useState(true);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [expandedPatchId, setExpandedPatchId] = useState<string | null>(null);
+
   // Holiday Themes & Banner
   const [holidayEnabled, setHolidayEnabled] = useState(settings.holidayThemesEnabled);
   const [themeMode, setThemeMode] = useState(settings.activeThemeMode);
@@ -249,24 +270,28 @@ export function CreatorHubPage({
     setThemeMode(settings.activeThemeMode);
     setDisabledCountries(settings.disabledCountries);
     setAnnouncement(settings.announcementBanner);
+    setAiAutopilot(Boolean(settings.aiAutopilotEnabled));
+    setAiAutoAddCards(Boolean(settings.aiCoderAutoAddCards ?? true));
   }, [settings]);
 
   async function refreshHubData() {
     if (!isCreator) return;
     setAnalyticsLoading(true);
     try {
-      const [stats, usersList, admins, ticketList, reqList] = await Promise.all([
+      const [stats, usersList, admins, ticketList, reqList, patchList] = await Promise.all([
         fetchCreatorAnalytics().catch(() => null),
         fetchAdminUsers().catch(() => []),
         fetchAdminEmails().catch(() => []),
         fetchAllSupportTickets().catch(() => []),
         fetchCardRequests().catch(() => []),
+        fetchAllAiPatches().catch(() => []),
       ]);
       if (stats) setAnalytics(stats);
       setAdminUsers(usersList);
       setAdminEmails(admins);
       setTickets(ticketList);
       setRequests(reqList);
+      setAiPatches(patchList);
     } finally {
       setAnalyticsLoading(false);
     }
@@ -386,11 +411,125 @@ export function CreatorHubPage({
         storeLinks,
       });
       onSettingsUpdated(updated);
-      setStatusMsg("Google Ads tags, campaigns, and App Store linkages saved live.");
+      // Automatically ping Meridian Metrics so any newly live iOS/Android/HarmonyOS platforms register instantly!
+      const { data: sess } = await supabase.auth.getSession();
+      if (sess.session?.access_token) {
+        void fetch("/api/admin/meridian/sync", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${sess.session.access_token}` },
+        }).catch(() => {});
+      }
+      setStatusMsg("Google Ads tags, campaigns, and App Store linkages saved live (and synced to Meridian Metrics).");
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : "Could not save Growth Hub settings.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  // ---------- Built-in AI WebApp Coder & Auto-Patcher Handlers ----------
+  async function handleSaveAiAutopilotSettings(nextAutopilot: boolean, nextAutoCards: boolean) {
+    setSaving(true);
+    setErrMsg(null);
+    setStatusMsg(null);
+    try {
+      const updated = await updateAppSettings({
+        aiAutopilotEnabled: nextAutopilot,
+        aiCoderAutoAddCards: nextAutoCards,
+      });
+      onSettingsUpdated(updated);
+      setStatusMsg(
+        nextAutopilot
+          ? "AI WebApp Coder Autopilot enabled — pending card requests & safe patches can now auto-deploy."
+          : "AI WebApp Coder set to Manual Review mode."
+      );
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : "Could not update AI Autopilot settings.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleGenerateAiPatch(
+    customInstruction?: string,
+    mode: "manual" | "automatic" | "card_request" = "manual",
+    sourceRequestId?: string
+  ) {
+    const prompt = (customInstruction ?? aiInstruction).trim();
+    if (!prompt) return;
+    setAiBusy(true);
+    setErrMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await generateAiCodePatch({
+        instruction: prompt,
+        mode,
+        sourceRequestId,
+        autoApply: aiAutoApply,
+      });
+      if (!customInstruction) setAiInstruction("");
+      await Promise.all([refreshHubData(), onCatalogUpdated()]);
+      if (res.patch) setExpandedPatchId(res.patch.id);
+      setStatusMsg(
+        res.autoApplied
+          ? `AI Coder built & applied "${res.patch?.title ?? "patch"}" LIVE across Milepost!`
+          : `AI Coder generated draft patch "${res.patch?.title ?? "patch"}" — review the diff below.`
+      );
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : "AI Coder failed to generate patch.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function handleRunAutopilotSweep() {
+    setAiBusy(true);
+    setErrMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await runAiAutopilotSweep();
+      await Promise.all([refreshHubData(), onCatalogUpdated()]);
+      if (res.addedCards.length > 0) {
+        setStatusMsg(
+          `AI Autopilot automatically built & published ${res.addedCards.length} requested ${
+            res.addedCards.length === 1 ? "card" : "cards"
+          }: ${res.addedCards.map((c) => c.cardName).join(", ")}.`
+        );
+      } else if (res.processedCount === 0) {
+        setStatusMsg("Autopilot sweep complete — no pending card requests waiting in queue.");
+      } else {
+        setStatusMsg(`Autopilot sweep checked ${res.processedCount} requests (${res.skippedCount} skipped).`);
+      }
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : "Autopilot sweep failed.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function handlePatchAction(patchId: string, action: "apply" | "rollback") {
+    setAiBusy(true);
+    setErrMsg(null);
+    setStatusMsg(null);
+    try {
+      await applyAiPatchAction(patchId, action);
+      await Promise.all([refreshHubData(), onCatalogUpdated()]);
+      setStatusMsg(action === "apply" ? "Patch applied live!" : "Patch rolled back cleanly.");
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : `Could not ${action} patch.`);
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function handleDeleteAiPatch(patchId: string) {
+    try {
+      await deleteAiPatch(patchId);
+      setAiPatches((prev) => prev.filter((p) => p.id !== patchId));
+      await onCatalogUpdated();
+      setStatusMsg("Patch removed from log.");
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : "Could not delete patch.");
     }
   }
 
@@ -755,6 +894,12 @@ export function CreatorHubPage({
       id: "maintenance",
       label: "Maintenance & AI Lock",
       icon: <Power className="w-3.5 h-3.5" />,
+    },
+    {
+      id: "aicoder",
+      label: "AI WebApp Coder",
+      icon: <Bot className="w-3.5 h-3.5" />,
+      badge: aiPatches.length || undefined,
     },
     {
       id: "growth",
@@ -2268,6 +2413,353 @@ export function CreatorHubPage({
             </button>
           </form>
         </section>
+      )}
+
+      {/* =====================================================================
+          TAB: BUILT-IN AI WEBAPP CODER & AUTO-PATCHER
+         ===================================================================== */}
+      {activeTab === "aicoder" && (
+        <div className="space-y-6">
+          {/* 1. Autopilot Control & Pending Request Auto-Patcher */}
+          <section className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-6 sm:p-7 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <p className="mp-kicker text-[#C85A32] flex items-center gap-1.5">
+                  <Bot className="w-3.5 h-3.5" />
+                  Built-In AI WebApp Coder · Automatic &amp; Manual Patching
+                </p>
+                <h2 className="font-editorial text-2xl sm:text-3xl text-[#171614] mt-0.5">
+                  Auto-Add Requested Cards &amp; Ship Live Feature Patches
+                </h2>
+                <p className="text-xs text-[#5C5850] mt-1 max-w-2xl leading-relaxed">
+                  Powered by Cloudflare Workers AI directly inside Milepost. Automatically convert user
+                  card requests into live catalog cards, apply instant UI banners or CSS patches with
+                  1-click rollback, or generate full React/TypeScript/Worker unified diffs from plain-English
+                  instructions.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={() => void handleRunAutopilotSweep()}
+                className="mp-btn-accent text-xs py-2.5 px-5 shrink-0 cursor-pointer"
+              >
+                <Play className={`w-3.5 h-3.5 ${aiBusy ? "animate-pulse" : ""}`} />
+                {aiBusy
+                  ? "Running AI Autopilot…"
+                  : `Auto-Patch Pending Requests (${requests.filter((r) => r.status === "pending").length})`}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#F1ECE3]">
+              <label className="flex items-start justify-between gap-4 p-4 bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px] cursor-pointer">
+                <div>
+                  <p className="text-xs font-semibold text-[#171614]">
+                    Automatic AI Patching (Autopilot)
+                  </p>
+                  <p className="text-[11px] text-[#5C5850] mt-0.5">
+                    Allows Milepost AI Coder to auto-apply safe catalog cards, banners, and rate updates.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={aiAutopilot}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setAiAutopilot(next);
+                    void handleSaveAiAutopilotSettings(next, aiAutoAddCards);
+                  }}
+                  className="mt-1 accent-[#1B6B5A] w-4 h-4"
+                />
+              </label>
+
+              <label className="flex items-start justify-between gap-4 p-4 bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px] cursor-pointer">
+                <div>
+                  <p className="text-xs font-semibold text-[#171614]">
+                    Auto-Add Cards from Feature Requests
+                  </p>
+                  <p className="text-[11px] text-[#5C5850] mt-0.5">
+                    Synthesizes full card rules (blocks, caps, categories) and publishes directly into Milepost.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={aiAutoAddCards}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setAiAutoAddCards(next);
+                    void handleSaveAiAutopilotSettings(aiAutopilot, next);
+                  }}
+                  className="mt-1 accent-[#1B6B5A] w-4 h-4"
+                />
+              </label>
+            </div>
+
+            {settings.aiLastAutopilotRun && (
+              <p className="text-[11px] font-mono text-[#8B867C]">
+                Last Autopilot Sweep: {new Date(settings.aiLastAutopilotRun).toLocaleString()}
+              </p>
+            )}
+          </section>
+
+          {/* 2. Manual Instruction Coder & Live Patch Composer */}
+          <section className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-6 sm:p-7 space-y-5">
+            <div>
+              <p className="mp-kicker text-[#1B6B5A] flex items-center gap-1.5">
+                <Wand2 className="w-3.5 h-3.5" />
+                Manual Creator Instructions
+              </p>
+              <h3 className="font-editorial text-2xl text-[#171614] mt-0.5">
+                Tell Milepost AI Coder what to add or patch
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                {
+                  label: "+ Add OCBC Titanium Rewards (4 mpd)",
+                  prompt:
+                    "Add OCBC Titanium Rewards Credit Card (Singapore, SGD, S$5 floor blocks, 4.0 mpd on shopping, electronics & department stores capped at S$1,110/month, 0.4 mpd base, earns OCBC / KrisFlyer miles).",
+                },
+                {
+                  label: "+ Publish ShopBack Promo Banner",
+                  prompt:
+                    "Add a live top announcement banner in emerald green (#1B6B5A) saying: New: UOB One Debit, FX+ Debit, Trust Link & ShopBack cashback tracking are now live on Milepost!",
+                },
+                {
+                  label: "+ Code Diff: Annual Fee ROI Widget",
+                  prompt:
+                    "Generate a React TypeScript code diff for DetailViews.tsx adding an Annual Fee Break-Even ROI calculator section on each Card Detail page.",
+                },
+                {
+                  label: "+ Add Maybank Horizon Visa Signature",
+                  prompt:
+                    "Add Maybank Horizon Visa Signature (Singapore, SGD, S$1 blocks, 2.8 mpd on air tickets & foreign currency spend, 1.2 mpd local spend, earns Maybank TreatsPoints / KrisFlyer).",
+                },
+              ].map((ex) => (
+                <button
+                  key={ex.label}
+                  type="button"
+                  onClick={() => setAiInstruction(ex.prompt)}
+                  className="px-2.5 py-1 text-[11px] bg-[#FAF7F2] hover:bg-[#F1ECE3] border border-[#E5DFD3] rounded-[4px] text-[#3A3833] cursor-pointer transition"
+                >
+                  {ex.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <textarea
+                rows={4}
+                value={aiInstruction}
+                onChange={(e) => setAiInstruction(e.target.value)}
+                placeholder="Describe any new credit/debit card to publish live, a live promo banner or CSS tweak, or a full React/Worker feature diff you want generated…"
+                className="mp-input text-xs leading-relaxed"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-[#3A3833] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={aiAutoApply}
+                    onChange={(e) => setAiAutoApply(e.target.checked)}
+                    className="accent-[#1B6B5A]"
+                  />
+                  <span>Auto-apply live immediately for safe cards, banners &amp; CSS patches</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={aiBusy || !aiInstruction.trim()}
+                  onClick={() => void handleGenerateAiPatch()}
+                  className="mp-btn-accent text-xs py-2.5 px-5 cursor-pointer"
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  {aiBusy ? "AI Coder is building…" : "Run AI Coder & Build Patch"}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Pending User Card Requests — 1-Click AI Build */}
+          {requests.filter((r) => r.status === "pending").length > 0 && (
+            <section className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="mp-kicker text-[#C85A32]">Incoming User Card Requests</p>
+                  <h3 className="font-editorial text-xl text-[#171614]">
+                    1-Click AI Auto-Build Queue ({requests.filter((r) => r.status === "pending").length})
+                  </h3>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                {requests
+                  .filter((r) => r.status === "pending")
+                  .map((reqItem) => (
+                    <div
+                      key={reqItem.id}
+                      className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[5px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#171614]">
+                          {reqItem.cardName}{" "}
+                          <span className="text-xs font-normal text-[#66625B]">
+                            ({reqItem.issuer || "Unknown Bank"} · /{reqItem.countryCode})
+                          </span>
+                        </p>
+                        {reqItem.details && (
+                          <p className="text-xs text-[#5C5850] mt-0.5">{reqItem.details}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={aiBusy}
+                        onClick={() =>
+                          void handleGenerateAiPatch(
+                            `Add card "${reqItem.cardName}" by "${reqItem.issuer || "Bank"}" for country "${reqItem.countryCode}". User details: ${reqItem.details || "Standard rewards rates"}.`,
+                            "card_request",
+                            reqItem.id
+                          )
+                        }
+                        className="mp-btn-accent text-xs py-1.5 px-3.5 shrink-0 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        AI Build &amp; Publish Live
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            </section>
+          )}
+
+          {/* 4. AI Patch Audit Log, Diff Viewer & 1-Click Rollback */}
+          <section className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-6 sm:p-7 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="mp-kicker">Patch Audit Log &amp; Rollback</p>
+                <h3 className="font-editorial text-2xl text-[#171614]">
+                  Generated &amp; Live AI Patches ({aiPatches.length})
+                </h3>
+              </div>
+            </div>
+
+            {aiPatches.length === 0 ? (
+              <p className="text-xs text-[#66625B] py-6 text-center bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px]">
+                No AI patches yet. Enter an instruction above or click an example to build your first live patch!
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {aiPatches.map((patch) => {
+                  const isOpen = expandedPatchId === patch.id;
+                  const canLiveApply =
+                    patch.patchType === "catalog_card" ||
+                    patch.patchType === "live_banner" ||
+                    patch.patchType === "live_css";
+                  return (
+                    <div
+                      key={patch.id}
+                      className="border border-[#E5DFD3] rounded-[6px] overflow-hidden bg-[#FAF7F2]/60"
+                    >
+                      <div className="p-4 bg-[#FFFFFF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[3px] border ${
+                                patch.status === "applied"
+                                  ? "bg-[#E8F4F0] text-[#1B6B5A] border-[#BDE0D4]"
+                                  : patch.status === "rolled_back"
+                                    ? "bg-[#FFF3E6] text-[#B85414] border-[#F2D3B3]"
+                                    : "bg-[#F4F0E8] text-[#5C5850] border-[#E5DFD3]"
+                              }`}
+                            >
+                              {patch.status}
+                            </span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-[3px] bg-[#171614] text-[#DFB878]">
+                              {patch.patchType}
+                            </span>
+                            <span className="text-[10px] uppercase tracking-wider text-[#8B867C]">
+                              {patch.patchMode}
+                            </span>
+                            <span className="text-[10px] font-mono text-[#8B867C]">
+                              {new Date(patch.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <h4 className="font-editorial text-lg text-[#171614]">{patch.title}</h4>
+                          <p className="text-xs text-[#5C5850]">{patch.summary}</p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedPatchId(isOpen ? null : patch.id)}
+                            className="mp-btn-secondary text-[11px] py-1.5 px-3 cursor-pointer"
+                          >
+                            <Code2 className="w-3 h-3" />
+                            {isOpen ? "Hide Diff" : "Inspect Code"}
+                          </button>
+                          {canLiveApply && patch.status !== "applied" && (
+                            <button
+                              type="button"
+                              disabled={aiBusy}
+                              onClick={() => void handlePatchAction(patch.id, "apply")}
+                              className="mp-btn-accent text-[11px] py-1.5 px-3 cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                              Apply Live
+                            </button>
+                          )}
+                          {canLiveApply && patch.status === "applied" && (
+                            <button
+                              type="button"
+                              disabled={aiBusy}
+                              onClick={() => void handlePatchAction(patch.id, "rollback")}
+                              className="inline-flex items-center gap-1 text-[11px] px-3 py-1.5 rounded-[4px] border border-[#E5C5C5] bg-[#FDF2F2] text-[#8E3B3B] hover:bg-[#F7EBEB] cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Rollback
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteAiPatch(patch.id)}
+                            className="p-1.5 text-[#8B867C] hover:text-[#8E3B3B] cursor-pointer"
+                            title="Delete patch entry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isOpen && (
+                        <div className="p-4 border-t border-[#E5DFD3] space-y-3 bg-[#171614] text-[#FAF7F2]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <span className="font-mono text-[#DFB878]">
+                              Targets: {patch.targetFiles.join(", ") || "runtime"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyString(
+                                  patch.codeDiff || JSON.stringify(patch.livePayload, null, 2),
+                                  `patch-${patch.id}`
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] bg-white/10 hover:bg-white/20 text-[#FAF7F2] cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              {copiedText === `patch-${patch.id}` ? "Copied!" : "Copy Patch / Diff"}
+                            </button>
+                          </div>
+                          <pre className="text-[11px] font-mono leading-relaxed overflow-x-auto max-h-80 p-3 rounded-[4px] bg-black/40 border border-white/10 text-[#EAE4D8] whitespace-pre-wrap">
+                            {patch.codeDiff || JSON.stringify(patch.livePayload, null, 2)}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </div>
   );

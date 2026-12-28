@@ -27,6 +27,7 @@ import {
   previewSingleTransaction,
 } from "../../shared/engine.ts";
 import {
+  PORTAL_STACK_BRANDS,
   STACK_RATE_OPTIONS,
   type CardPreset,
   type ProgramPreset,
@@ -51,6 +52,7 @@ interface LedgerViewProps {
   programLinks: ProgramAccountLink[];
   strings: UiStrings;
   onOpenProgramSync: (target: SyncTargetProgram) => void;
+  onOpenCardCustomizer?: () => void;
   onAddTransaction: (tx: Omit<RewardTransaction, "id" | "createdAt">) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onClearTransactions: () => Promise<void>;
@@ -68,6 +70,7 @@ export function LedgerView({
   programLinks,
   strings,
   onOpenProgramSync,
+  onOpenCardCustomizer,
   onAddTransaction,
   onDeleteTransaction,
   onClearTransactions,
@@ -434,22 +437,68 @@ export function LedgerView({
 
       {/* Visual Credit Card Strip (Clickable to Each Card's Dedicated Page) */}
       <section className="space-y-4">
-        <div className="flex items-baseline justify-between gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
           <div>
             <p className="mp-kicker text-[#C85A32]">Your Active Cards</p>
             <h2 className="font-editorial text-2xl text-[#171614] mt-0.5">
-              Tap any card to inspect rates &amp; rewards
+              {workspace.cards.length === 0
+                ? "Add your first card to start earning"
+                : "Tap any card to inspect rates & rewards"}
             </h2>
           </div>
-          <PageLink
-            href={`${countryPrefix}/cards`}
-            onNavigateHref={onNavigateHref}
-            className="text-xs font-semibold text-[#C85A32] hover:underline underline-offset-4 whitespace-nowrap"
-          >
-            View All {catalogCards.length} Global Cards &amp; Brands →
-          </PageLink>
+          <div className="flex items-center gap-3">
+            {onOpenCardCustomizer && (
+              <button
+                type="button"
+                onClick={onOpenCardCustomizer}
+                className="text-xs font-semibold text-[#1B6B5A] hover:underline underline-offset-4 cursor-pointer"
+              >
+                + Add / Remove Cards
+              </button>
+            )}
+            <PageLink
+              href={`${countryPrefix}/cards`}
+              onNavigateHref={onNavigateHref}
+              className="text-xs font-semibold text-[#C85A32] hover:underline underline-offset-4 whitespace-nowrap"
+            >
+              View All {catalogCards.length} Global Cards &amp; Brands →
+            </PageLink>
+          </div>
         </div>
 
+        {workspace.cards.length === 0 ? (
+          <div className="p-8 bg-[#FFFFFF] border-2 border-dashed border-[#D5CEC0] rounded-[8px] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1.5 max-w-xl">
+              <p className="font-editorial text-2xl text-[#171614]">
+                Your account starts cleanly at 0 miles
+              </p>
+              <p className="text-xs text-[#5C5850] leading-relaxed">
+                Pick the exact credit, debit, or loyalty cards you carry—like PAssion POSB
+                Debit, DBS yuu, KrisFlyer UOB, DBS Takashimaya, SAFRA DBS, or Qantas—and
+                start logging spend immediately.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              {onOpenCardCustomizer && (
+                <button
+                  type="button"
+                  onClick={onOpenCardCustomizer}
+                  className="mp-btn-accent text-xs py-2.5 px-5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Choose My Cards
+                </button>
+              )}
+              <PageLink
+                href={`${countryPrefix}/cards`}
+                onNavigateHref={onNavigateHref}
+                className="mp-btn-secondary text-xs py-2.5 px-4"
+              >
+                Browse All {catalogCards.length} Cards
+              </PageLink>
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {workspace.cards.slice(0, 3).map((card) => {
             const prog = workspace.programs.find((p) => p.id === card.programId);
@@ -512,6 +561,7 @@ export function LedgerView({
             </p>
           </PageLink>
         </div>
+        )}
       </section>
 
       {/* Linked Loyalty Status & Point Sync Strip */}
@@ -1004,10 +1054,27 @@ export function LedgerView({
                             type="text"
                             value={stackSource || activeCard.stackName || ""}
                             onChange={(e) => setStackSource(e.target.value)}
-                            placeholder="Kris+, Rakuten…"
+                            placeholder="ShopBack, Kris+, yuu, Rakuten…"
                             className="mp-input py-1.5 text-xs"
                           />
                         </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1">
+                        {PORTAL_STACK_BRANDS.map((portalName) => (
+                          <button
+                            key={portalName}
+                            type="button"
+                            onClick={() => setStackSource(portalName)}
+                            className={`px-2 py-0.5 text-[10px] rounded-[3px] border transition cursor-pointer ${
+                              (stackSource || activeCard.stackName) === portalName
+                                ? "bg-[#24476B] text-white border-[#24476B]"
+                                : "bg-white text-[#24476B] border-[#CBD8E4] hover:border-[#24476B]"
+                            }`}
+                          >
+                            {portalName}
+                          </button>
+                        ))}
                       </div>
 
                       {stackRateMode === "custom" && (

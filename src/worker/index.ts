@@ -4,8 +4,50 @@ import { mapIsoToCountryCode } from "../shared/countries.ts";
 
 const SUPABASE_URL = "https://iwtnjpcoyciqoultrwrt.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3jMZgputc1RwemlYaDNafQ_Y-OqrXYf";
+const MERIDIAN_APP_KEY = "milepost";
+const MERIDIAN_INGEST_KEY = "mrd_0PsqCbhPPT_jXMasSXmFrWSG";
+const MERIDIAN_ORIGIN = "https://clappstudios-meridian.clappstudio.workers.dev";
 
 const app = new Hono<{ Bindings: Env }>();
+
+async function buildMilepostMeridianManifest(): Promise<Record<string, unknown>> {
+  const platforms = new Set<string>(["web"]);
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/milepost_app_settings?id=eq.global&select=store_links`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } }
+    );
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{ store_links?: Record<string, unknown> }>;
+      const links = rows[0]?.store_links;
+      if (links && typeof links === "object") {
+        const appleStatus = String(links.appleStatus || "");
+        const googleStatus = String(links.googlePlayStatus || "");
+        const huaweiStatus = String(links.huaweiStatus || "");
+        if (appleStatus === "live" || appleStatus === "testflight") platforms.add("ios");
+        if (googleStatus === "live" || googleStatus === "beta") platforms.add("android");
+        if (huaweiStatus === "live") platforms.add("harmonyos");
+      }
+    }
+  } catch {
+    // Default to web if settings unreachable
+  }
+
+  return {
+    schemaVersion: 1,
+    appKey: MERIDIAN_APP_KEY,
+    name: "Milepost",
+    category: "Travel Rewards & Miles",
+    description:
+      "Universal global miles, credit & debit card rewards ledger across 12+ countries with live yuu/ShopBack/airline point sync and AI assistant.",
+    primaryUrl: "https://milepost.clappstudio.workers.dev",
+    workersUrl: "https://milepost.clappstudio.workers.dev",
+    cfWorkerName: "milepost",
+    accentColor: "#C85A32",
+    platforms: Array.from(platforms),
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 /**
  * Cryptographically verify that a Bearer JWT belongs to an active Milepost Creator Admin
@@ -82,6 +124,43 @@ app.get("/api/health", (c) => {
     service: "milepost",
     timestamp: new Date().toISOString(),
   });
+});
+
+// Meridian Metrics Auto-Discovery Manifest (dynamically reflects Web + newly enabled App Store platforms!)
+app.get("/.well-known/meridian-app.json", async (c) => {
+  const manifest = await buildMilepostMeridianManifest();
+  return c.json(manifest, 200, {
+    "Cache-Control": "public, max-age=120",
+    "Access-Control-Allow-Origin": "*",
+  });
+});
+
+// Instant Creator push-sync of Milepost platforms & metadata into Meridian Metrics via Service Binding
+app.post("/api/admin/meridian/sync", async (c) => {
+  const auth = await verifyCreatorBearer(c.req.header("Authorization"));
+  if (!auth.ok) {
+    return c.json({ error: "Creator authentication required." }, 401);
+  }
+  const manifest = await buildMilepostMeridianManifest();
+  try {
+    const req = new Request(`${MERIDIAN_ORIGIN}/api/v1/discover`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Meridian-Key": MERIDIAN_INGEST_KEY,
+        "X-Meridian-Service-Discovery": "1",
+      },
+      body: JSON.stringify(manifest),
+    });
+    const res = c.env.MERIDIAN ? await c.env.MERIDIAN.fetch(req) : await fetch(req);
+    const data = await res.json().catch(() => ({}));
+    return c.json({ ok: res.ok, meridian: data, manifest });
+  } catch (err) {
+    return c.json(
+      { ok: false, error: err instanceof Error ? err.message : "Meridian sync error" },
+      502
+    );
+  }
 });
 
 // Edge Geolocation for automatic country sub-route routing (/sg/, /us/, /uk/, /jp/, etc.)
@@ -713,6 +792,646 @@ app.post("/api/sync/parse-statement", async (c) => {
     source: "smart-parser",
     ...fallback,
   });
+});
+
+// Screenshot / Image Vision AI Loyalty Balance Sync (reads yuu, ShopBack, KrisFlyer, DBS, UOB, Qantas screenshots)
+const parseScreenshotSchema = z.object({
+  programName: z.string().min(1).max(120),
+  imageBase64: z.string().min(100).max(5_000_000),
+});
+
+app.post("/api/sync/parse-screenshot", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = parseScreenshotSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Please upload a valid screenshot image (under 3 MB)." }, 400);
+  }
+
+  const { programName, imageBase64 } = parsed.data;
+  const cleanB64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
+
+  if (!c.env.AI) {
+    return c.json({ error: "Vision AI is not available in this environment." }, 503);
+  }
+
+  try {
+    // Convert base64 to byte array for Cloudflare Workers Vision AI
+    const binStr = atob(cleanB64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) {
+      bytes[i] = binStr.charCodeAt(i);
+    }
+
+    const prompt = `Read this loyalty / rewards app screenshot for "${programName}".
+Extract the user's current points/miles/cashback balance, membership tier status, expiry date (YYYY-MM-DD if shown), and last 4 digits of member ID if visible.
+Return ONLY strict JSON: {"balance": number|null, "tierStatus": string|null, "expiryDate": "YYYY-MM-DD"|null, "memberIdLast4": string|null, "rawSummary": string}`;
+
+    const visionModels = [
+      "@cf/meta/llama-3.2-11b-vision-instruct",
+      "@cf/llava-hf/llava-1.5-7b-hf",
+    ] as const;
+
+    for (const model of visionModels) {
+      try {
+        const res = (await c.env.AI.run(model as Parameters<Ai["run"]>[0], {
+          image: [...bytes],
+          prompt,
+          max_tokens: 240,
+        } as Record<string, unknown>)) as { response?: string; description?: string };
+
+        const raw = (res?.response || res?.description || "").trim();
+        if (!raw) continue;
+
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const obj = JSON.parse(jsonMatch[0]) as {
+            balance?: number | string | null;
+            tierStatus?: string | null;
+            expiryDate?: string | null;
+            memberIdLast4?: string | null;
+            rawSummary?: string;
+          };
+          const numBal =
+            typeof obj.balance === "number"
+              ? obj.balance
+              : typeof obj.balance === "string"
+                ? parseFloat(obj.balance.replace(/,/g, ""))
+                : null;
+          const fb = deterministicParseLoyaltyText(raw);
+          return c.json({
+            ok: true,
+            source: "vision-ai",
+            balance: numBal !== null && Number.isFinite(numBal) ? numBal : fb.balance,
+            tierStatus: obj.tierStatus || fb.tierStatus,
+            expiryDate:
+              obj.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(obj.expiryDate)
+                ? obj.expiryDate
+                : fb.expiryDate,
+            memberIdMasked: obj.memberIdLast4
+              ? `•••• ${String(obj.memberIdLast4).replace(/\D/g, "").slice(-4)}`
+              : fb.memberIdMasked,
+            rawSummary: obj.rawSummary || "",
+          });
+        }
+
+        const fb = deterministicParseLoyaltyText(raw);
+        if (fb.balance !== null || fb.tierStatus || fb.expiryDate) {
+          return c.json({ ok: true, source: "vision-ai-text", ...fb, rawSummary: raw.slice(0, 180) });
+        }
+      } catch {
+        // Try next vision model
+      }
+    }
+
+    return c.json({
+      ok: false,
+      error: "Could not read a clear balance from that screenshot. Try cropping closer to the points total or using Quick Sync.",
+    }, 422);
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "Could not process screenshot." },
+      400
+    );
+  }
+});
+
+// =========================================================================
+// BUILT-IN AI WEBAPP CODER & AUTO-PATCHER (CREATOR-AUTHENTICATED)
+// =========================================================================
+
+const aiCoderGenerateSchema = z.object({
+  instruction: z.string().min(4).max(3000),
+  mode: z.enum(["manual", "automatic", "card_request"]).default("manual"),
+  sourceRequestId: z.string().max(120).optional(),
+  autoApply: z.boolean().default(true),
+});
+
+interface GeneratedAiPatchDraft {
+  title: string;
+  patchType: "catalog_card" | "live_banner" | "live_css" | "code_diff";
+  summary: string;
+  targetFiles: string[];
+  codeDiff: string;
+  livePayload: Record<string, unknown>;
+}
+
+function slugifyId(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 48);
+}
+
+function normalizeCatalogCardPayload(raw: Record<string, unknown>, fallbackInstruction: string): Record<string, unknown> {
+  const name = String(raw.name || fallbackInstruction.slice(0, 48)).trim();
+  const issuer = String(raw.issuer || name.split(" ")[0] || "Bank").trim();
+  const countryCode = String(raw.countryCode || "sg").toLowerCase().slice(0, 8);
+  const region = String(raw.region || (countryCode === "sg" ? "Singapore" : countryCode === "au" ? "Australia" : countryCode === "us" ? "United States" : countryCode === "uk" ? "United Kingdom" : "Global")).trim();
+  const currency = String(raw.currency || (countryCode === "sg" ? "SGD" : countryCode === "au" ? "AUD" : countryCode === "uk" ? "GBP" : "USD")).toUpperCase().slice(0, 4);
+  const presetId = slugifyId(String(raw.presetId || `${countryCode}-${name}`)) || `ai-${Date.now()}`;
+  const defaultProgramPresetId = String(raw.defaultProgramPresetId || (countryCode === "sg" ? "krisflyer" : countryCode === "au" ? "qantas" : "amex-mr")).trim();
+  const blockSize = Number.isFinite(Number(raw.blockSize)) ? Math.max(0, Number(raw.blockSize)) : 1;
+  const roundingRaw = String(raw.roundingMode || "floor");
+  const roundingMode = roundingRaw === "round" || roundingRaw === "exact" ? roundingRaw : "floor";
+  const accentRaw = String(raw.accentTone || "forest");
+  const accentTone = ["forest", "ochre", "slate", "terracotta", "ink"].includes(accentRaw) ? accentRaw : "forest";
+  const cardCatRaw = String(raw.cardCategory || (name.toLowerCase().includes("debit") ? "debit" : "credit"));
+  const cardCategory = cardCatRaw === "debit" || cardCatRaw === "loyalty" ? cardCatRaw : "credit";
+
+  const rawCats = Array.isArray(raw.categories) ? raw.categories : [];
+  const categories = rawCats
+    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+    .slice(0, 6)
+    .map((c, idx) => ({
+      key: slugifyId(String(c.key || c.label || `cat_${idx}`)).replace(/-/g, "_") || `cat_${idx}`,
+      label: String(c.label || "Everyday Spend").slice(0, 80),
+      groupTag: ["flights", "dining", "online", "transport", "groceries", "hotel", "portal", "general"].includes(String(c.groupTag))
+        ? String(c.groupTag)
+        : "general",
+      rate: Number.isFinite(Number(c.rate)) ? Math.max(0, Number(c.rate)) : 1.2,
+      deferredRate: Number.isFinite(Number(c.deferredRate)) ? Math.max(0, Number(c.deferredRate)) : 0,
+      countsTowardUnlock: Boolean(c.countsTowardUnlock),
+      ...(Number(c.monthlyCapSpend) > 0 ? { monthlyCapSpend: Number(c.monthlyCapSpend) } : {}),
+      ...(Number(c.baseRateAfterCap) >= 0 && Number(c.monthlyCapSpend) > 0
+        ? { baseRateAfterCap: Number(c.baseRateAfterCap) }
+        : {}),
+    }));
+
+  if (categories.length === 0) {
+    categories.push(
+      { key: "bonus", label: "Bonus Dining, Online & Travel", groupTag: "dining", rate: 4.0, deferredRate: 0, countsTowardUnlock: false, monthlyCapSpend: 1000, baseRateAfterCap: 1.0 },
+      { key: "general", label: "General Everyday Spend", groupTag: "general", rate: 1.2, deferredRate: 0, countsTowardUnlock: false }
+    );
+  }
+
+  return {
+    presetId,
+    defaultProgramPresetId,
+    name,
+    issuer,
+    countryCode,
+    region,
+    currency,
+    blockSize,
+    roundingMode,
+    unlockEnabled: Boolean(raw.unlockEnabled),
+    unlockLabel: String(raw.unlockLabel || ""),
+    unlockTarget: Number(raw.unlockTarget) || 0,
+    unlockPeriod: ["annual", "monthly", "welcome"].includes(String(raw.unlockPeriod)) ? String(raw.unlockPeriod) : "monthly",
+    unlockBonusType: String(raw.unlockBonusType) === "lump_sum" ? "lump_sum" : "deferred_rate",
+    unlockLumpSumPoints: Number(raw.unlockLumpSumPoints) || 0,
+    stackEnabled: true,
+    stackName: String(raw.stackName || "ShopBack / Kris+"),
+    stackTransferNote: String(raw.stackTransferNote || ""),
+    accentTone,
+    cardCategory,
+    tagline: String(raw.tagline || `${issuer} · ${currency} · ${categories[0].rate}× bonus / ${categories[categories.length - 1].rate}× base`),
+    categories,
+  };
+}
+
+async function synthesizeAiPatch(
+  env: Env,
+  instruction: string,
+  mode: "manual" | "automatic" | "card_request"
+): Promise<GeneratedAiPatchDraft> {
+  const lower = instruction.toLowerCase();
+  const forceCardHint =
+    mode === "card_request" ||
+    /\b(add|create|publish|new|update)\b.*\b(card|debit|credit|visa|mastercard|amex|uob|dbs|ocbc|citi|hsbc|posb|maybank|qantas|chase|trust|yuu)\b/i.test(instruction);
+  const bannerHint = /\b(banner|announcement|promo bar|notice bar|ribbon|message bar)\b/i.test(lower);
+  const cssHint = /\b(css|font size|color scheme|style tweak|dark header|spacing|rounded|background color)\b/i.test(lower);
+
+  const systemPrompt = `You are Milepost's built-in AI WebApp Coder & Auto-Patcher for Chee Loong App Studios (React 19 + TypeScript + Tailwind v4 + Hono Cloudflare Worker + Supabase).
+Given a Creator's instruction, classify it into EXACTLY ONE patchType and return ONLY valid JSON:
+1. "catalog_card" — when adding or updating a credit card, debit card, or loyalty card in Milepost's live global catalog.
+   livePayload MUST contain: { "presetId", "defaultProgramPresetId" (one of: krisflyer, yuu-sg, shopback, uob-cashback-sg, linkpoints-sg, grabrewards-sg, dbs-points, ocbc-cashback-sg, citi-miles, hsbc-points, qantas, velocity, everyday-rewards-au, flybuys-au, chase-ur, amex-mr, avios, revpoints-global, rakuten-global, topcashback-global), "name", "issuer", "countryCode" (sg|au|us|uk|hk|jp|ca|my|eu|ae|in|global), "region", "currency", "blockSize", "roundingMode" (floor|round|exact), "cardCategory" (credit|debit|loyalty), "stackName", "stackTransferNote", "accentTone" (forest|ochre|slate|terracotta|ink), "tagline", "categories": [{"key","label","groupTag","rate","deferredRate","countsTowardUnlock","monthlyCapSpend","baseRateAfterCap"}] }.
+2. "live_banner" — when adding a live announcement / promotional banner at the top of Milepost.
+   livePayload MUST contain: { "text": string, "bgColor": "#1B6B5A", "textColor": "#FFFFFF" }.
+3. "live_css" — when applying a safe live CSS visual tweak across the app.
+   livePayload MUST contain: { "css": string } (valid scoped CSS rules, no @import or url()).
+4. "code_diff" — for full React/TypeScript/Worker feature engineering, new pages, or backend endpoints.
+   Provide a clean unified diff in "codeDiff" targeting real Milepost paths (src/web/App.tsx, src/web/components/DetailViews.tsx, src/web/components/LedgerView.tsx, src/web/components/PortfolioView.tsx, src/worker/index.ts, src/shared/presets.ts).
+
+Return STRICT JSON ONLY with keys:
+{
+  "title": "Short 4-8 word patch title",
+  "patchType": "catalog_card" | "live_banner" | "live_css" | "code_diff",
+  "summary": "1-2 sentence plain-English summary of what this patch does",
+  "targetFiles": ["src/..."],
+  "codeDiff": "Unified diff string (or JSON preview for catalog/live patches)",
+  "livePayload": { ... }
+}`;
+
+  const models = [
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "@cf/meta/llama-3.1-8b-instruct",
+  ] as const;
+
+  if (env.AI) {
+    for (const model of models) {
+      try {
+        const res = (await env.AI.run(model as Parameters<Ai["run"]>[0], {
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: `Mode: ${mode}\nHint: ${forceCardHint ? "Likely catalog_card" : bannerHint ? "Likely live_banner" : cssHint ? "Likely live_css" : "Choose best patchType"}\nCreator Instruction:\n${instruction}`,
+            },
+          ],
+          max_tokens: 1400,
+          temperature: 0.2,
+        } as Record<string, unknown>)) as { response?: string; choices?: Array<{ message?: { content?: string } }> };
+
+        const raw = (res?.response || res?.choices?.[0]?.message?.content || "").trim();
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) continue;
+
+        const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+        const rawType = String(parsed.patchType || (forceCardHint ? "catalog_card" : "code_diff"));
+        const patchType: GeneratedAiPatchDraft["patchType"] =
+          rawType === "catalog_card" || rawType === "live_banner" || rawType === "live_css"
+            ? rawType
+            : "code_diff";
+
+        let livePayload =
+          parsed.livePayload && typeof parsed.livePayload === "object"
+            ? (parsed.livePayload as Record<string, unknown>)
+            : {};
+
+        if (patchType === "catalog_card") {
+          livePayload = normalizeCatalogCardPayload(livePayload, instruction);
+        } else if (patchType === "live_banner") {
+          livePayload = {
+            text: String(livePayload.text || instruction).slice(0, 260),
+            bgColor: /^#[0-9a-fA-F]{3,8}$/.test(String(livePayload.bgColor || ""))
+              ? String(livePayload.bgColor)
+              : "#1B6B5A",
+            textColor: /^#[0-9a-fA-F]{3,8}$/.test(String(livePayload.textColor || ""))
+              ? String(livePayload.textColor)
+              : "#FFFFFF",
+          };
+        } else if (patchType === "live_css") {
+          const cssStr = String(livePayload.css || "").replace(/@import|url\s*\(/gi, "/* blocked */");
+          livePayload = { css: cssStr.slice(0, 4000) };
+        }
+
+        return {
+          title: String(parsed.title || instruction.slice(0, 64)).trim(),
+          patchType,
+          summary: String(parsed.summary || "AI-generated Milepost patch.").trim(),
+          targetFiles: Array.isArray(parsed.targetFiles)
+            ? parsed.targetFiles.map(String).slice(0, 8)
+            : patchType === "catalog_card"
+              ? ["supabase:milepost_catalog_cards"]
+              : ["src/web/App.tsx"],
+          codeDiff: String(
+            parsed.codeDiff ||
+              (patchType === "catalog_card"
+                ? JSON.stringify(livePayload, null, 2)
+                : "")
+          ),
+          livePayload,
+        };
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: "ai_coder_model_fallback",
+            model,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      }
+    }
+  }
+
+  // Deterministic safe fallback if AI model is momentarily unavailable
+  if (forceCardHint) {
+    const normalized = normalizeCatalogCardPayload({}, instruction);
+    return {
+      title: `Add ${String(normalized.name)}`,
+      patchType: "catalog_card",
+      summary: `Generated live catalog entry for ${String(normalized.name)} (${String(normalized.currency)}).`,
+      targetFiles: ["supabase:milepost_catalog_cards"],
+      codeDiff: JSON.stringify(normalized, null, 2),
+      livePayload: normalized,
+    };
+  }
+
+  if (bannerHint) {
+    const payload = { text: instruction.slice(0, 220), bgColor: "#1B6B5A", textColor: "#FFFFFF" };
+    return {
+      title: "Publish Live Top Announcement Banner",
+      patchType: "live_banner",
+      summary: "Displays a live announcement banner across all Milepost pages without rebuilding.",
+      targetFiles: ["supabase:milepost_ai_patches", "src/web/App.tsx"],
+      codeDiff: JSON.stringify(payload, null, 2),
+      livePayload: payload,
+    };
+  }
+
+  return {
+    title: instruction.slice(0, 64),
+    patchType: "code_diff",
+    summary: `Prepared feature patch blueprint for: ${instruction.slice(0, 140)}`,
+    targetFiles: ["src/web/App.tsx", "src/worker/index.ts"],
+    codeDiff: `--- a/src/web/App.tsx\n+++ b/src/web/App.tsx\n@@ Feature Blueprint @@\n+ // Creator Request: ${instruction}\n+ // Review and apply via Antigravity / GitHub PR\n`,
+    livePayload: {},
+  };
+}
+
+async function publishCardPresetToSupabase(
+  token: string,
+  card: Record<string, unknown>
+): Promise<boolean> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/milepost_catalog_cards?on_conflict=preset_id`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=representation",
+    },
+    body: JSON.stringify({
+      preset_id: card.presetId,
+      default_program_preset_id: card.defaultProgramPresetId,
+      name: card.name,
+      issuer: card.issuer,
+      country_code: card.countryCode,
+      region_label: card.region,
+      currency: card.currency,
+      block_size: card.blockSize,
+      rounding_mode: card.roundingMode,
+      unlock_enabled: Boolean(card.unlockEnabled),
+      unlock_label: String(card.unlockLabel || ""),
+      unlock_target: Number(card.unlockTarget || 0),
+      unlock_period: String(card.unlockPeriod || "monthly"),
+      unlock_bonus_type: String(card.unlockBonusType || "deferred_rate"),
+      unlock_lump_sum_points: Number(card.unlockLumpSumPoints || 0),
+      stack_enabled: true,
+      stack_name: String(card.stackName || "ShopBack / Kris+"),
+      stack_transfer_note: String(card.stackTransferNote || ""),
+      accent_tone: String(card.accentTone || "forest"),
+      tagline: String(card.tagline || ""),
+      categories: Array.isArray(card.categories) ? card.categories : [],
+      is_active: true,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+  return res.ok;
+}
+
+app.post("/api/admin/ai-coder/generate", async (c) => {
+  const auth = await verifyCreatorBearer(c.req.header("Authorization"));
+  if (!auth.ok || !auth.token) {
+    return c.json({ error: "Creator authentication required." }, 401);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = aiCoderGenerateSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Please provide a clear feature, card, or patch instruction." }, 400);
+  }
+
+  const { instruction, mode, sourceRequestId, autoApply } = parsed.data;
+  const draft = await synthesizeAiPatch(c.env, instruction, mode);
+
+  let status: "draft" | "applied" = "draft";
+  let appliedAt: string | null = null;
+  let autoApplied = false;
+
+  if (autoApply && (draft.patchType === "catalog_card" || draft.patchType === "live_banner" || draft.patchType === "live_css")) {
+    if (draft.patchType === "catalog_card") {
+      const ok = await publishCardPresetToSupabase(auth.token, draft.livePayload);
+      if (ok) {
+        status = "applied";
+        appliedAt = new Date().toISOString();
+        autoApplied = true;
+        if (sourceRequestId) {
+          await fetch(`${SUPABASE_URL}/rest/v1/milepost_card_requests?id=eq.${encodeURIComponent(sourceRequestId)}`, {
+            method: "PATCH",
+            headers: {
+              apikey: SUPABASE_PUBLISHABLE_KEY,
+              Authorization: `Bearer ${auth.token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ status: "added" }),
+          }).catch(() => {});
+        }
+      }
+    } else {
+      status = "applied";
+      appliedAt = new Date().toISOString();
+      autoApplied = true;
+    }
+  }
+
+  const insertRes = await fetch(`${SUPABASE_URL}/rest/v1/milepost_ai_patches`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${auth.token}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify({
+      title: draft.title,
+      instruction,
+      patch_mode: mode,
+      patch_type: draft.patchType,
+      status,
+      summary: draft.summary,
+      target_files: draft.targetFiles,
+      code_diff: draft.codeDiff,
+      live_payload: draft.livePayload,
+      source_request_id: sourceRequestId || null,
+      applied_at: appliedAt,
+    }),
+  });
+
+  if (!insertRes.ok) {
+    const errText = await insertRes.text().catch(() => "");
+    return c.json({ error: `Could not persist AI patch: ${errText.slice(0, 140)}` }, 500);
+  }
+  const rows = (await insertRes.json()) as Array<Record<string, unknown>>;
+  return c.json({ ok: true, autoApplied, patch: rows[0] ?? null });
+});
+
+app.post("/api/admin/ai-coder/autopilot-sweep", async (c) => {
+  const auth = await verifyCreatorBearer(c.req.header("Authorization"));
+  if (!auth.ok || !auth.token) {
+    return c.json({ error: "Creator authentication required." }, 401);
+  }
+
+  const reqRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/milepost_card_requests?status=eq.pending&order=created_at.asc&limit=5`,
+    {
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${auth.token}`,
+      },
+    }
+  );
+  if (!reqRes.ok) {
+    return c.json({ error: "Could not read pending card requests." }, 500);
+  }
+
+  const pending = (await reqRes.json()) as Array<{
+    id: string;
+    country_code: string;
+    card_name: string;
+    issuer: string;
+    details: string;
+  }>;
+
+  const addedCards: Array<{ requestId: string; cardName: string; presetId: string }> = [];
+  let skippedCount = 0;
+
+  for (const reqItem of pending) {
+    const prompt = `Add card "${reqItem.card_name}" issued by "${reqItem.issuer || "Bank"}" for country "${reqItem.country_code || "sg"}". Additional user details: ${reqItem.details || "Standard rewards rates"}. Return a catalog_card patch.`;
+    const draft = await synthesizeAiPatch(c.env, prompt, "card_request");
+    const cardPayload = normalizeCatalogCardPayload(
+      draft.patchType === "catalog_card" ? draft.livePayload : { name: reqItem.card_name, issuer: reqItem.issuer, countryCode: reqItem.country_code },
+      reqItem.card_name
+    );
+
+    const published = await publishCardPresetToSupabase(auth.token, cardPayload);
+    if (!published) {
+      skippedCount++;
+      continue;
+    }
+
+    const nowIso = new Date().toISOString();
+    await Promise.all([
+      fetch(`${SUPABASE_URL}/rest/v1/milepost_card_requests?id=eq.${encodeURIComponent(reqItem.id)}`, {
+        method: "PATCH",
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${auth.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ status: "added" }),
+      }),
+      fetch(`${SUPABASE_URL}/rest/v1/milepost_ai_patches`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${auth.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: `Auto-Added: ${String(cardPayload.name)}`,
+          instruction: prompt,
+          patch_mode: "automatic",
+          patch_type: "catalog_card",
+          status: "applied",
+          summary: draft.summary || `Automatically added ${String(cardPayload.name)} from user card request.`,
+          target_files: ["supabase:milepost_catalog_cards"],
+          code_diff: JSON.stringify(cardPayload, null, 2),
+          live_payload: cardPayload,
+          source_request_id: reqItem.id,
+          applied_at: nowIso,
+        }),
+      }),
+    ]);
+
+    addedCards.push({
+      requestId: reqItem.id,
+      cardName: String(cardPayload.name),
+      presetId: String(cardPayload.presetId),
+    });
+  }
+
+  await fetch(`${SUPABASE_URL}/rest/v1/milepost_app_settings?id=eq.global`, {
+    method: "PATCH",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${auth.token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      ai_last_autopilot_run: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }),
+  }).catch(() => {});
+
+  return c.json({
+    ok: true,
+    processedCount: pending.length,
+    addedCards,
+    skippedCount,
+  });
+});
+
+app.post("/api/admin/ai-coder/apply", async (c) => {
+  const auth = await verifyCreatorBearer(c.req.header("Authorization"));
+  if (!auth.ok || !auth.token) {
+    return c.json({ error: "Creator authentication required." }, 401);
+  }
+
+  const body = (await c.req.json().catch(() => null)) as { patchId?: string; action?: "apply" | "rollback" } | null;
+  if (!body?.patchId || (body.action !== "apply" && body.action !== "rollback")) {
+    return c.json({ error: "patchId and action ('apply' | 'rollback') are required." }, 400);
+  }
+
+  const getRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/milepost_ai_patches?id=eq.${encodeURIComponent(body.patchId)}&limit=1`,
+    {
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${auth.token}`,
+      },
+    }
+  );
+  if (!getRes.ok) return c.json({ error: "Patch not found." }, 404);
+  const rows = (await getRes.json()) as Array<Record<string, unknown>>;
+  const row = rows[0];
+  if (!row) return c.json({ error: "Patch not found." }, 404);
+
+  const patchType = String(row.patch_type || "");
+  const payload =
+    row.live_payload && typeof row.live_payload === "object"
+      ? (row.live_payload as Record<string, unknown>)
+      : {};
+
+  if (patchType === "catalog_card") {
+    if (body.action === "apply") {
+      await publishCardPresetToSupabase(auth.token, normalizeCatalogCardPayload(payload, String(row.title || "")));
+    } else if (payload.presetId) {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/milepost_catalog_cards?preset_id=eq.${encodeURIComponent(String(payload.presetId))}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: `Bearer ${auth.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ is_active: false, updated_at: new Date().toISOString() }),
+        }
+      );
+    }
+  }
+
+  const nextStatus = body.action === "apply" ? "applied" : "rolled_back";
+  await fetch(
+    `${SUPABASE_URL}/rest/v1/milepost_ai_patches?id=eq.${encodeURIComponent(body.patchId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${auth.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        status: nextStatus,
+        applied_at: body.action === "apply" ? new Date().toISOString() : null,
+      }),
+    }
+  );
+
+  return c.json({ ok: true, status: nextStatus });
 });
 
 export default app;

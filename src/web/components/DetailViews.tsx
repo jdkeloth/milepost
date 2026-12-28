@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -616,13 +616,26 @@ export function BrandDetailPage({
   ) => Promise<void>;
   onAddPresetCard: (preset: CardPreset) => Promise<void>;
 }) {
-  const walletProgram = workspace.programs.find((p) => p.id === slug);
-  const presetProgram = catalogPrograms.find(
-    (p) =>
-      p.presetId === slug ||
-      (walletProgram &&
-        p.shortName.toLowerCase() === walletProgram.shortName.toLowerCase())
-  );
+  const presetProgram =
+    catalogPrograms.find((p) => p.presetId === slug) ??
+    catalogPrograms.find((p) => {
+      const byId = workspace.programs.find((wp) => wp.id === slug);
+      if (!byId) return false;
+      return (
+        p.shortName.toLowerCase() === byId.shortName.toLowerCase() ||
+        p.name.toLowerCase() === byId.name.toLowerCase()
+      );
+    });
+
+  const walletProgram =
+    workspace.programs.find((p) => p.id === slug) ??
+    (presetProgram
+      ? workspace.programs.find(
+          (p) =>
+            p.shortName.toLowerCase() === presetProgram.shortName.toLowerCase() ||
+            p.name.toLowerCase() === presetProgram.name.toLowerCase()
+        )
+      : undefined);
 
   const displayProgram = walletProgram ?? presetProgram;
   const [balStr, setBalStr] = useState(
@@ -632,6 +645,11 @@ export function BrandDetailPage({
     String(displayProgram?.valuationCpp ?? 1.8)
   );
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBalStr(String(walletProgram?.startingBalance ?? 0));
+    setCppStr(String(displayProgram?.valuationCpp ?? 1.8));
+  }, [walletProgram?.id, walletProgram?.startingBalance, displayProgram?.valuationCpp]);
 
   if (!displayProgram) {
     return (
@@ -660,7 +678,9 @@ export function BrandDetailPage({
       (l) =>
         (walletProgram && l.programId === walletProgram.id) ||
         (presetProgram && l.programId === presetProgram.presetId) ||
-        l.programName.toLowerCase() === displayProgram.name.toLowerCase()
+        l.programId === slug ||
+        l.programName.toLowerCase() === displayProgram.name.toLowerCase() ||
+        (presetProgram && l.programName.toLowerCase() === presetProgram.name.toLowerCase())
     ) ?? null;
   const portalInfo = resolveProgramPortalInfo(
     displayProgram.name,
@@ -929,7 +949,7 @@ export function BrandDetailPage({
           <div className="flex items-center gap-2 text-[11px] text-[#5C5850] pt-3 border-t border-[#F1ECE3]">
             <ShieldCheck className="w-4 h-4 text-[#1B6B5A] shrink-0" />
             <span>
-              Zero passwords required — use Quick Sync or paste a snippet from your {displayProgram.shortName} app/e-statement for instant AI extraction.
+              Zero passwords required — use Quick Sync, upload a screenshot from your {displayProgram.shortName} app, or paste a statement snippet for instant AI extraction.
             </span>
           </div>
         )}

@@ -16,7 +16,6 @@ import type { CountryCode } from "../../shared/countries.ts";
 import {
   CARD_PRESETS,
   PROGRAM_PRESETS,
-  createDemoWorkspace,
   type CardPreset,
   type ProgramPreset,
 } from "../../shared/presets.ts";
@@ -63,6 +62,25 @@ export interface GlobalAppSettings {
   adsEnabled: boolean;
   adCampaigns: AdCampaignItem[];
   storeLinks: StoreLinksConfig;
+  aiAutopilotEnabled?: boolean;
+  aiCoderAutoAddCards?: boolean;
+  aiLastAutopilotRun?: string | null;
+}
+
+export interface AiCodePatchItem {
+  id: string;
+  title: string;
+  instruction: string;
+  patchMode: "manual" | "automatic" | "card_request";
+  patchType: "catalog_card" | "catalog_program" | "live_css" | "live_banner" | "code_diff" | "settings";
+  status: "draft" | "applied" | "rolled_back" | "failed";
+  summary: string;
+  targetFiles: string[];
+  codeDiff: string;
+  livePayload: Record<string, unknown>;
+  sourceRequestId: string | null;
+  appliedAt: string | null;
+  createdAt: string;
 }
 
 export interface AdminUserRecord {
@@ -181,6 +199,9 @@ function mapAppSettingsRow(data: Record<string, unknown>): GlobalAppSettings {
       ...DEFAULT_STORE_LINKS,
       ...rawStore,
     },
+    aiAutopilotEnabled: Boolean(data.ai_autopilot_enabled ?? false),
+    aiCoderAutoAddCards: Boolean(data.ai_coder_auto_add_cards ?? true),
+    aiLastAutopilotRun: data.ai_last_autopilot_run ? String(data.ai_last_autopilot_run) : null,
   };
 }
 
@@ -262,6 +283,15 @@ export async function updateAppSettings(
   }
   if (next.storeLinks && typeof next.storeLinks === "object") {
     payload.store_links = next.storeLinks;
+  }
+  if (typeof next.aiAutopilotEnabled === "boolean") {
+    payload.ai_autopilot_enabled = next.aiAutopilotEnabled;
+  }
+  if (typeof next.aiCoderAutoAddCards === "boolean") {
+    payload.ai_coder_auto_add_cards = next.aiCoderAutoAddCards;
+  }
+  if (typeof next.aiLastAutopilotRun === "string") {
+    payload.ai_last_autopilot_run = next.aiLastAutopilotRun;
   }
 
   const { data, error } = await supabase
@@ -770,6 +800,42 @@ export async function parseStatementWithAI(
   };
 }
 
+export async function parseScreenshotWithAI(
+  programName: string,
+  imageBase64: string
+): Promise<{
+  balance: number | null;
+  tierStatus: string | null;
+  expiryDate: string | null;
+  memberIdMasked: string | null;
+  rawSummary?: string;
+  source: string;
+}> {
+  const res = await fetch("/api/sync/parse-screenshot", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ programName, imageBase64 }),
+  });
+  const data = (await res.json()) as {
+    balance?: number | null;
+    tierStatus?: string | null;
+    expiryDate?: string | null;
+    memberIdMasked?: string | null;
+    rawSummary?: string;
+    source?: string;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || "Could not read balance from screenshot.");
+  return {
+    balance: typeof data.balance === "number" ? data.balance : null,
+    tierStatus: data.tierStatus ?? null,
+    expiryDate: data.expiryDate ?? null,
+    memberIdMasked: data.memberIdMasked ?? null,
+    rawSummary: data.rawSummary,
+    source: data.source ?? "vision-ai",
+  };
+}
+
 export function loadGuestWorkspace(): WorkspaceState | null {
   try {
     const raw = localStorage.getItem(GUEST_STORAGE_KEY);
@@ -923,7 +989,9 @@ export async function ensureUserProfile(
 ): Promise<UserProfile> {
   const { data: existing } = await supabase
     .from("milepost_profiles")
-    .select("user_id, email, display_name, home_currency, account_status, created_at")
+    .select(
+      "user_id, email, display_name, home_currency, account_status, onboarding_completed, created_at"
+    )
     .eq("user_id", authUser.id)
     .maybeSingle();
 
@@ -948,6 +1016,7 @@ export async function ensureUserProfile(
       homeCurrency: existing.home_currency || "SGD",
       createdAt: String(existing.created_at),
       accountStatus: existing.account_status === "suspended" ? "suspended" : "active",
+      onboardingCompleted: Boolean(existing.onboarding_completed),
     };
   }
 
@@ -971,11 +1040,14 @@ export async function ensureUserProfile(
         email: authUser.email ?? "",
         display_name: fallbackName,
         home_currency: fallbackCurrency,
+        onboarding_completed: false,
         last_seen_at: new Date().toISOString(),
       },
       { onConflict: "user_id" }
     )
-    .select("user_id, email, display_name, home_currency, account_status, created_at")
+    .select(
+      "user_id, email, display_name, home_currency, account_status, onboarding_completed, created_at"
+    )
     .single();
 
   if (error) {
@@ -989,7 +1061,164 @@ export async function ensureUserProfile(
     homeCurrency: inserted.home_currency,
     createdAt: String(inserted.created_at),
     accountStatus: inserted.account_status === "suspended" ? "suspended" : "active",
+    onboardingCompleted: Boolean(inserted.onboarding_completed),
   };
+}
+
+export async function markOnboardingCompleted(homeCurrency: string): Promise<void> {
+  const userId = await requireUserId();
+  const { error } = await supabase
+    .from("milepost_profiles")
+    .update({
+      onboarding_completed: true,
+      home_currency: homeCurrency.toUpperCase(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+}
+
+function mapAiPatchRow(r: Record<string, unknown>): AiCodePatchItem {
+  return {
+    id: String(r.id),
+    title: String(r.title || ""),
+    instruction: String(r.instruction || ""),
+    patchMode: (r.patch_mode as AiCodePatchItem["patchMode"]) || "manual",
+    patchType: (r.patch_type as AiCodePatchItem["patchType"]) || "code_diff",
+    status: (r.status as AiCodePatchItem["status"]) || "draft",
+    summary: String(r.summary || ""),
+    targetFiles: Array.isArray(r.target_files) ? (r.target_files as string[]) : [],
+    codeDiff: String(r.code_diff || ""),
+    livePayload:
+      r.live_payload && typeof r.live_payload === "object"
+        ? (r.live_payload as Record<string, unknown>)
+        : {},
+    sourceRequestId: r.source_request_id ? String(r.source_request_id) : null,
+    appliedAt: r.applied_at ? String(r.applied_at) : null,
+    createdAt: String(r.created_at || new Date().toISOString()),
+  };
+}
+
+export async function fetchAppliedRuntimePatches(): Promise<AiCodePatchItem[]> {
+  const { data, error } = await supabase
+    .from("milepost_ai_patches")
+    .select("*")
+    .eq("status", "applied")
+    .in("patch_type", ["live_css", "live_banner"])
+    .order("applied_at", { ascending: true });
+  if (error || !data) return [];
+  return (data as Record<string, unknown>[]).map(mapAiPatchRow);
+}
+
+export async function fetchAllAiPatches(): Promise<AiCodePatchItem[]> {
+  const { data, error } = await supabase
+    .from("milepost_ai_patches")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error || !data) return [];
+  return (data as Record<string, unknown>[]).map(mapAiPatchRow);
+}
+
+export async function updateAiPatchStatus(
+  id: string,
+  status: AiCodePatchItem["status"]
+): Promise<void> {
+  const { error } = await supabase
+    .from("milepost_ai_patches")
+    .update({
+      status,
+      applied_at: status === "applied" ? new Date().toISOString() : null,
+    })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteAiPatch(id: string): Promise<void> {
+  const { error } = await supabase.from("milepost_ai_patches").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+export async function generateAiCodePatch(payload: {
+  instruction: string;
+  mode?: "manual" | "automatic" | "card_request";
+  sourceRequestId?: string;
+  autoApply?: boolean;
+}): Promise<{ ok: boolean; autoApplied: boolean; patch: AiCodePatchItem | null }> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Creator session required.");
+  const res = await fetch("/api/admin/ai-coder/generate", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const json = (await res.json()) as {
+    ok?: boolean;
+    autoApplied?: boolean;
+    patch?: Record<string, unknown> | null;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(json.error || "AI Coder could not generate patch.");
+  return {
+    ok: Boolean(json.ok),
+    autoApplied: Boolean(json.autoApplied),
+    patch: json.patch ? mapAiPatchRow(json.patch) : null,
+  };
+}
+
+export async function runAiAutopilotSweep(): Promise<{
+  ok: boolean;
+  processedCount: number;
+  addedCards: Array<{ requestId: string; cardName: string; presetId: string }>;
+  skippedCount: number;
+}> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Creator session required.");
+  const res = await fetch("/api/admin/ai-coder/autopilot-sweep", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  const json = (await res.json()) as {
+    ok?: boolean;
+    processedCount?: number;
+    addedCards?: Array<{ requestId: string; cardName: string; presetId: string }>;
+    skippedCount?: number;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(json.error || "Autopilot sweep failed.");
+  return {
+    ok: Boolean(json.ok),
+    processedCount: Number(json.processedCount ?? 0),
+    addedCards: Array.isArray(json.addedCards) ? json.addedCards : [],
+    skippedCount: Number(json.skippedCount ?? 0),
+  };
+}
+
+export async function applyAiPatchAction(
+  patchId: string,
+  action: "apply" | "rollback"
+): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Creator session required.");
+  const res = await fetch("/api/admin/ai-coder/apply", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ patchId, action }),
+  });
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(json.error || `Could not ${action} patch.`);
 }
 
 export async function seedSupabaseWorkspace(
@@ -1149,13 +1378,16 @@ export async function loadOrSeedWorkspace(
     mapGoalRow(r as Record<string, unknown>)
   );
 
-  // First-time authenticated user: seed either their guest workspace or starter demo presets
+  // Brand-new authenticated user starts cleanly at 0 miles / 0 cards unless they explicitly chose to import guest entries
   if (programs.length === 0 && cards.length === 0) {
     const shouldImportGuest = consumePendingGuestImport();
     const guest = shouldImportGuest ? loadGuestWorkspace() : null;
-    const toSeed = seedCandidate ?? guest ?? createDemoWorkspace();
-    await seedSupabaseWorkspace(authUser.id, toSeed);
-    return loadOrSeedWorkspace(authUser);
+    const toSeed = seedCandidate ?? guest;
+    if (toSeed && (toSeed.programs.length > 0 || toSeed.cards.length > 0)) {
+      await seedSupabaseWorkspace(authUser.id, toSeed);
+      return loadOrSeedWorkspace(authUser);
+    }
+    return { programs: [], cards: [], transactions: [], goals: [] };
   }
 
   consumePendingGuestImport();

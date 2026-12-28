@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Cloud, CloudOff, Crown, Globe2, Languages } from "lucide-react";
+import { Cloud, CloudOff, Crown, Globe2, Languages, LogIn, Menu, X } from "lucide-react";
 import type {
   LoyaltyProgram,
   ProgramAccountLink,
@@ -36,18 +36,21 @@ import {
   deleteProgramLinkRemote,
   ensureUserProfile,
   fetchAppSettings,
+  fetchAppliedRuntimePatches,
   fetchMergedCatalog,
   fetchProgramLinksRemote,
   loadGuestCurrency,
   loadGuestProgramLinks,
   loadGuestWorkspace,
   loadOrSeedWorkspace,
+  markOnboardingCompleted,
   recordWebAppVisit,
   saveGuestCurrency,
   saveGuestProgramLinks,
   saveGuestWorkspace,
   updateAppSettings,
   upsertProgramLinkRemote,
+  type AiCodePatchItem,
   type GlobalAppSettings,
 } from "./lib/api.ts";
 import { supabase } from "./lib/supabase.ts";
@@ -75,6 +78,8 @@ import {
   ProgramSyncModal,
   type SyncTargetProgram,
 } from "./components/ProgramSyncModal.tsx";
+import { LandingShowcaseView } from "./components/LandingShowcaseView.tsx";
+import { FirstTimeOnboardingModal } from "./components/FirstTimeOnboardingModal.tsx";
 
 type AppRoute =
   | { page: "ledger" }
@@ -191,6 +196,11 @@ export function App() {
     () => loadGuestProgramLinks()
   );
   const [syncTarget, setSyncTarget] = useState<SyncTargetProgram | null>(null);
+  const [guestSandboxMode, setGuestSandboxMode] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [onboardingModalOpen, setOnboardingModalOpen] = useState(false);
+  const [onboardingIsFirstTime, setOnboardingIsFirstTime] = useState(false);
+  const [runtimePatches, setRuntimePatches] = useState<AiCodePatchItem[]>([]);
   const [authReady, setAuthReady] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -381,16 +391,18 @@ export function App() {
     };
   }, []);
 
-  // Load live creator settings & updatable card catalog
+  // Load live creator settings, updatable card catalog & applied AI runtime patches
   const refreshCatalogAndSettings = useCallback(async () => {
     try {
-      const [settings, merged] = await Promise.all([
+      const [settings, merged, patches] = await Promise.all([
         fetchAppSettings(),
         fetchMergedCatalog(),
+        fetchAppliedRuntimePatches(),
       ]);
       setAppSettings(settings);
       setCatalogCards(merged.cards);
       setCatalogPrograms(merged.programs);
+      setRuntimePatches(patches);
     } catch {
       // Keep bundled defaults gracefully
     } finally {
@@ -426,6 +438,10 @@ export function App() {
           setHomeCurrency(profile.homeCurrency);
           setWorkspace(remote);
           setProgramLinks(links);
+          if (!profile.onboardingCompleted) {
+            setOnboardingIsFirstTime(true);
+            setOnboardingModalOpen(true);
+          }
         }
       } catch (err) {
         console.error("Supabase hydration error:", err);
@@ -467,6 +483,10 @@ export function App() {
               setHomeCurrency(profile.homeCurrency);
               setWorkspace(remote);
               setProgramLinks(links);
+              if (!profile.onboardingCompleted) {
+                setOnboardingIsFirstTime(true);
+                setOnboardingModalOpen(true);
+              }
             } catch (err) {
               console.error("Post-sign-in sync error:", err);
             } finally {
@@ -758,20 +778,26 @@ export function App() {
     portalUrl: string;
     note: string;
   }) {
+    const preset = catalogPrograms.find(
+      (p) =>
+        (payload.presetId && p.presetId === payload.presetId) ||
+        p.presetId === payload.programId ||
+        p.name.toLowerCase() === payload.programName.toLowerCase()
+    );
+
     // Ensure a matching program exists in the user's wallet so synced balance shows live on dashboard
     let walletProg = workspace.programs.find(
       (p) =>
         p.id === payload.programId ||
-        p.name.toLowerCase() === payload.programName.toLowerCase()
+        p.name.toLowerCase() === payload.programName.toLowerCase() ||
+        (preset &&
+          (p.shortName.toLowerCase() === preset.shortName.toLowerCase() ||
+            p.name.toLowerCase() === preset.name.toLowerCase()))
     );
 
+    const existedBefore = Boolean(walletProg);
+
     if (!walletProg) {
-      const preset = catalogPrograms.find(
-        (p) =>
-          p.presetId === payload.presetId ||
-          p.presetId === payload.programId ||
-          p.name.toLowerCase() === payload.programName.toLowerCase()
-      );
       if (preset) {
         walletProg = await handleAddProgram({
           name: preset.name,
@@ -783,25 +809,41 @@ export function App() {
           transferPartners: preset.transferPartners,
           notes: preset.notes,
         });
+      } else {
+        walletProg = await handleAddProgram({
+          name: payload.programName,
+          shortName: payload.programName.slice(0, 18),
+          programType: "travel",
+          unitName: "points",
+          startingBalance: payload.reconcileLedger ? payload.syncedBalance : 0,
+          valuationCpp: 1.0,
+          transferPartners: [],
+          notes: "Synced loyalty account",
+        });
       }
     }
 
     const effectiveProgramId = walletProg ? walletProg.id : payload.programId;
+    const effectiveProgramName = walletProg ? walletProg.name : payload.programName;
     const existingLink =
       programLinks.find(
         (l) =>
           l.programId === effectiveProgramId ||
           l.programId === payload.programId ||
-          l.programName.toLowerCase() === payload.programName.toLowerCase()
+          (payload.presetId && l.programId === payload.presetId) ||
+          l.programName.toLowerCase() === effectiveProgramName.toLowerCase()
       ) ?? null;
 
-    // Reconcile wallet startingBalance against tracked card earnings so total balance matches live app balance
-    if (walletProg && payload.reconcileLedger) {
+    // Only reconcile an ALREADY-existing wallet program (newly created ones already got startingBalance above!)
+    if (existedBefore && walletProg && payload.reconcileLedger) {
       const pm = summary.programMetricsMap[walletProg.id];
       const trackedEarned = pm
         ? Math.max(0, pm.totalCurrentBalance - pm.startingBalance)
         : 0;
-      const nextStarting = Math.max(0, Math.round((payload.syncedBalance - trackedEarned) * 100) / 100);
+      const nextStarting = Math.max(
+        0,
+        Math.round((payload.syncedBalance - trackedEarned) * 100) / 100
+      );
       await handleUpdateProgram(walletProg.id, {
         name: walletProg.name,
         shortName: walletProg.shortName,
@@ -817,9 +859,13 @@ export function App() {
     if (user) {
       setSyncing(true);
       try {
+        // If there was a stale link keyed by preset slug (e.g. "yuu-sg"), clean it up so no duplicates linger
+        if (existingLink && existingLink.programId !== effectiveProgramId) {
+          await deleteProgramLinkRemote(existingLink.programId).catch(() => {});
+        }
         const saved = await upsertProgramLinkRemote({
           programId: effectiveProgramId,
-          programName: walletProg ? walletProg.name : payload.programName,
+          programName: effectiveProgramName,
           memberIdMasked: payload.memberIdMasked,
           tierStatus: payload.tierStatus,
           syncedBalance: payload.syncedBalance,
@@ -832,9 +878,14 @@ export function App() {
         });
         setProgramLinks((prev) => [
           saved,
-          ...prev.filter((l) => l.programId !== saved.programId && l.id !== saved.id),
+          ...prev.filter(
+            (l) =>
+              l.programId !== saved.programId &&
+              l.id !== saved.id &&
+              l.programName.toLowerCase() !== saved.programName.toLowerCase()
+          ),
         ]);
-        showToast(`${walletProg ? walletProg.shortName : payload.programName} balance synced to your cloud account.`);
+        showToast(`${walletProg ? walletProg.shortName : payload.programName} synced (${payload.syncedBalance.toLocaleString()}).`);
       } finally {
         setSyncing(false);
       }
@@ -844,7 +895,7 @@ export function App() {
       const localLink: ProgramAccountLink = {
         id: existingLink?.id || `link-${crypto.randomUUID()}`,
         programId: effectiveProgramId,
-        programName: walletProg ? walletProg.name : payload.programName,
+        programName: effectiveProgramName,
         memberIdMasked: payload.memberIdMasked,
         tierStatus: payload.tierStatus,
         syncedBalance: payload.syncedBalance,
@@ -869,23 +920,153 @@ export function App() {
       };
       setProgramLinks((prev) => [
         localLink,
-        ...prev.filter((l) => l.programId !== effectiveProgramId && l.id !== localLink.id),
+        ...prev.filter(
+          (l) =>
+            l.programId !== effectiveProgramId &&
+            l.id !== localLink.id &&
+            l.programName.toLowerCase() !== localLink.programName.toLowerCase()
+        ),
       ]);
-      showToast(`${walletProg ? walletProg.shortName : payload.programName} synced.`);
+      showToast(`${walletProg ? walletProg.shortName : payload.programName} synced (${payload.syncedBalance.toLocaleString()}).`);
     }
   }
 
   async function handleUnlinkProgram(programId: string) {
+    const matching = programLinks.filter(
+      (l) => l.programId === programId || l.id === programId
+    );
     if (user) {
       setSyncing(true);
       try {
         await deleteProgramLinkRemote(programId);
+        for (const m of matching) {
+          if (m.programId !== programId) {
+            await deleteProgramLinkRemote(m.programId).catch(() => {});
+          }
+        }
       } finally {
         setSyncing(false);
       }
     }
-    setProgramLinks((prev) => prev.filter((l) => l.programId !== programId));
+    setProgramLinks((prev) =>
+      prev.filter((l) => l.programId !== programId && l.id !== programId)
+    );
     showToast("Loyalty account link removed.");
+  }
+
+  async function handleCompleteOnboarding(result: {
+    countryCode: CountryCode;
+    homeCurrency: string;
+    selectedPresets: CardPreset[];
+    programStartingBalances: Record<string, number>;
+  }) {
+    setSyncing(true);
+    try {
+      const existingNames = new Set(workspace.cards.map((c) => c.name.toLowerCase()));
+      const selectedNames = new Set(result.selectedPresets.map((c) => c.name.toLowerCase()));
+
+      // If customizing an existing wallet (not first-time), remove unchecked catalog cards cleanly
+      if (!onboardingIsFirstTime) {
+        const toRemove = workspace.cards.filter(
+          (c) =>
+            catalogCards.some((p) => p.name.toLowerCase() === c.name.toLowerCase()) &&
+            !selectedNames.has(c.name.toLowerCase())
+        );
+        for (const card of toRemove) {
+          await handleDeleteCard(card.id);
+        }
+      }
+
+      // Add newly selected cards with strictly 0 (or user-entered) starting balances
+      const localPrograms = [...workspace.programs];
+      for (const preset of result.selectedPresets) {
+        if (existingNames.has(preset.name.toLowerCase())) continue;
+
+        const presetProg = catalogPrograms.find(
+          (p) => p.presetId === preset.defaultProgramPresetId
+        );
+        let matchedProg = localPrograms.find(
+          (p) =>
+            p.shortName.toLowerCase() === (presetProg?.shortName ?? "").toLowerCase() ||
+            p.name.toLowerCase() === (presetProg?.name ?? "").toLowerCase()
+        );
+
+        if (!matchedProg && presetProg) {
+          const startBal = result.programStartingBalances[presetProg.presetId] ?? 0;
+          matchedProg = await handleAddProgram({
+            name: presetProg.name,
+            shortName: presetProg.shortName,
+            programType: presetProg.programType,
+            unitName: presetProg.unitName,
+            startingBalance: startBal,
+            valuationCpp: presetProg.valuationCpp,
+            transferPartners: presetProg.transferPartners,
+            notes: presetProg.notes,
+          });
+          localPrograms.push(matchedProg);
+        }
+
+        if (!matchedProg) continue;
+
+        await handleAddCard({
+          programId: matchedProg.id,
+          name: preset.name,
+          issuer: preset.issuer,
+          currency: preset.currency,
+          blockSize: preset.blockSize,
+          roundingMode: preset.roundingMode,
+          unlockEnabled: preset.unlockEnabled,
+          unlockLabel: preset.unlockLabel,
+          unlockTarget: preset.unlockTarget,
+          unlockPeriod: preset.unlockPeriod,
+          unlockBonusType: preset.unlockBonusType,
+          unlockLumpSumPoints: preset.unlockLumpSumPoints,
+          stackEnabled: preset.stackEnabled,
+          stackName: preset.stackName,
+          stackTransferNote: preset.stackTransferNote,
+          categories: preset.categories,
+          accentTone: preset.accentTone,
+          cardCategory: getCardProductType(preset),
+        });
+      }
+
+      setHomeCurrency(result.homeCurrency);
+      if (result.countryCode !== countryCode) {
+        setCountryCode(result.countryCode);
+      }
+
+      if (user) {
+        await markOnboardingCompleted(result.homeCurrency);
+        setUser((prev) =>
+          prev
+            ? { ...prev, homeCurrency: result.homeCurrency, onboardingCompleted: true }
+            : prev
+        );
+      }
+
+      setOnboardingModalOpen(false);
+      setOnboardingIsFirstTime(false);
+      showToast(
+        result.selectedPresets.length > 0
+          ? `Personal wallet saved (${result.selectedPresets.length} cards · starts clean at your chosen balance).`
+          : "Personal wallet ready at 0 miles — add cards anytime!"
+      );
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function handleSkipOnboarding() {
+    if (user && !user.onboardingCompleted) {
+      try {
+        await markOnboardingCompleted(homeCurrency);
+        setUser((prev) => (prev ? { ...prev, onboardingCompleted: true } : prev));
+      } catch {
+        // Ignore non-fatal flag error
+      }
+    }
+    setOnboardingModalOpen(false);
+    setOnboardingIsFirstTime(false);
   }
 
   async function handleDeleteCard(id: string) {
@@ -1064,12 +1245,31 @@ export function App() {
       {/* Country-Specific Designed Holiday Theme Ribbon */}
       <HolidayBanner theme={activeHolidayTheme} countryName={countryConfig.name} />
 
-      {/* Optional Creator Broadcast Banner */}
+      {/* Optional Creator Broadcast Banner + Applied Live AI Runtime Banners */}
       {appSettings.announcementBanner && (
         <div className="bg-[#171614] text-[#FAF7F2] text-xs py-2 px-5 text-center">
           {appSettings.announcementBanner}
         </div>
       )}
+      {runtimePatches
+        .filter((p) => p.patchType === "live_banner" && typeof p.livePayload?.text === "string" && p.livePayload.text)
+        .map((p) => (
+          <div
+            key={p.id}
+            style={{
+              backgroundColor: String(p.livePayload.bgColor || "#1B6B5A"),
+              color: String(p.livePayload.textColor || "#FFFFFF"),
+            }}
+            className="text-xs py-2 px-5 text-center font-medium"
+          >
+            {String(p.livePayload.text)}
+          </div>
+        ))}
+      {runtimePatches
+        .filter((p) => p.patchType === "live_css" && typeof p.livePayload?.css === "string" && p.livePayload.css)
+        .map((p) => (
+          <style key={p.id}>{String(p.livePayload.css)}</style>
+        ))}
 
       {/* Editorial Masthead Navigation (Real <a> Page Links) */}
       <header className="sticky top-0 z-30 bg-[#FAF7F2]/94 backdrop-blur-md border-b border-[#E5DFD3]">
@@ -1175,27 +1375,113 @@ export function App() {
                 </span>
               </button>
             ) : (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2 relative">
+                {/* Menu Button with Log In Right Next to It (Pre-Login UX) */}
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-expanded={menuOpen}
+                  aria-label="Open navigation menu"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#FFFFFF] border border-[#D5CEC0] hover:border-[#171614] text-[#171614] rounded-[4px] transition cursor-pointer"
+                >
+                  {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+                  <span>Menu</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setMenuOpen(false);
                     setAuthModalMode("login");
                     setAuthModalOpen(true);
                   }}
-                  className="hidden sm:inline-block text-xs font-medium text-[#5C5850] hover:text-[#171614] px-2 py-1.5 transition cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#171614] hover:bg-[#C85A32] text-[#FAF7F2] rounded-[4px] transition cursor-pointer whitespace-nowrap"
                 >
-                  {strings.signIn}
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Log In</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    setMenuOpen(false);
                     setAuthModalMode("register");
                     setAuthModalOpen(true);
                   }}
-                  className="mp-btn-accent text-xs py-2 px-3.5 whitespace-nowrap"
+                  className="hidden sm:inline-flex mp-btn-accent text-xs py-2 px-3.5 whitespace-nowrap cursor-pointer"
                 >
-                  {strings.saveToCloud}
+                  Sign Up
                 </button>
+
+                {/* Pre-Login Editorial Dropdown Menu */}
+                {menuOpen && (
+                  <div className="absolute right-0 top-[calc(100%+8px)] w-64 bg-[#FFFFFF] border border-[#DDD6C8] rounded-[8px] shadow-xl py-2 z-50">
+                    <div className="px-4 py-2 border-b border-[#F1ECE3]">
+                      <p className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[#8B867C]">
+                        Explore Milepost
+                      </p>
+                    </div>
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setGuestSandboxMode(false);
+                          navigateHref(countryPrefix);
+                        }}
+                        className="w-full text-left px-4 py-2 text-xs text-[#171614] hover:bg-[#FAF7F2] hover:text-[#C85A32] transition cursor-pointer"
+                      >
+                        App Overview (Home)
+                      </button>
+                      {NAV_ITEMS.filter((i) => i.id !== "ledger").map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            navigateHref(item.href);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-[#171614] hover:bg-[#FAF7F2] hover:text-[#C85A32] transition cursor-pointer"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setGuestSandboxMode(true);
+                          navigateHref(countryPrefix);
+                        }}
+                        className="w-full text-left px-4 py-2 text-xs font-medium text-[#1B6B5A] hover:bg-[#F4F8F5] transition cursor-pointer"
+                      >
+                        Preview Interactive Sandbox →
+                      </button>
+                    </div>
+                    <div className="px-3 pt-2 pb-1 border-t border-[#F1ECE3] flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setAuthModalMode("login");
+                          setAuthModalOpen(true);
+                        }}
+                        className="flex-1 mp-btn-secondary text-xs py-1.5 justify-center cursor-pointer"
+                      >
+                        Log In
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setAuthModalMode("register");
+                          setAuthModalOpen(true);
+                        }}
+                        className="flex-1 mp-btn-accent text-xs py-1.5 justify-center cursor-pointer"
+                      >
+                        Sign Up
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1253,24 +1539,39 @@ export function App() {
         </div>
       </header>
 
-      {/* Friendly Guest Reminder Strip */}
-      {authReady && !user && route.page !== "about" && route.page !== "privacy" && (
+      {/* Friendly Guest Reminder Strip (only when inside Guest Sandbox or sub-pages) */}
+      {authReady && !user && (guestSandboxMode || route.page !== "ledger") && route.page !== "about" && route.page !== "privacy" && (
         <div className="bg-[#F3EDE3] border-b border-[#E5DFD3]">
           <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-[#3A3833]">
               <CloudOff className="w-3.5 h-3.5 text-[#C85A32] shrink-0" strokeWidth={1.7} />
-              <span>{strings.guestBanner}</span>
+              <span>
+                {guestSandboxMode
+                  ? "Previewing Guest Sandbox Demo. Sign up for a free account starting cleanly at 0 miles."
+                  : strings.guestBanner}
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthModalMode("register");
-                setAuthModalOpen(true);
-              }}
-              className="text-xs font-semibold text-[#C85A32] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
-            >
-              {strings.createFreeAccount} →
-            </button>
+            <div className="flex items-center gap-3">
+              {guestSandboxMode && (
+                <button
+                  type="button"
+                  onClick={() => setGuestSandboxMode(false)}
+                  className="text-xs text-[#5C5850] hover:text-[#171614] cursor-pointer"
+                >
+                  Back to Overview
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthModalMode("register");
+                  setAuthModalOpen(true);
+                }}
+                className="text-xs font-semibold text-[#C85A32] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+              >
+                {strings.createFreeAccount} →
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1282,7 +1583,23 @@ export function App() {
           routeLoading ? "opacity-40" : "opacity-100"
         }`}
       >
-        {route.page === "ledger" && (
+        {route.page === "ledger" && !user && !guestSandboxMode && (
+          <LandingShowcaseView
+            countryName={countryConfig.name}
+            countryCode={countryCode}
+            countryPrefix={countryPrefix}
+            catalogCards={catalogCards}
+            catalogPrograms={catalogPrograms}
+            onOpenAuth={(mode) => {
+              setAuthModalMode(mode);
+              setAuthModalOpen(true);
+            }}
+            onEnterGuestDemo={() => setGuestSandboxMode(true)}
+            onNavigateHref={navigateHref}
+          />
+        )}
+
+        {route.page === "ledger" && (user || guestSandboxMode) && (
           <LedgerView
             workspace={workspace}
             summary={summary}
@@ -1294,6 +1611,10 @@ export function App() {
             programLinks={programLinks}
             strings={strings}
             onOpenProgramSync={(target) => setSyncTarget(target)}
+            onOpenCardCustomizer={() => {
+              setOnboardingIsFirstTime(false);
+              setOnboardingModalOpen(true);
+            }}
             onAddTransaction={handleAddTransaction}
             onDeleteTransaction={handleDeleteTransaction}
             onClearTransactions={handleClearTransactions}
@@ -1313,6 +1634,10 @@ export function App() {
               catalogPrograms={catalogPrograms}
               programLinks={programLinks}
               onOpenProgramSync={(target) => setSyncTarget(target)}
+              onOpenCardCustomizer={() => {
+                setOnboardingIsFirstTime(false);
+                setOnboardingModalOpen(true);
+              }}
               onNavigateHref={navigateHref}
               onAddProgram={handleAddProgram}
               onUpdateProgram={handleUpdateProgram}
@@ -1548,6 +1873,20 @@ export function App() {
         </div>
       )}
 
+      {/* First-Time Account Setup & Interactive Card Picker (0-Mile Clean Start) */}
+      <FirstTimeOnboardingModal
+        open={onboardingModalOpen}
+        displayName={user?.displayName ?? "Traveler"}
+        initialCountry={countryCode}
+        initialCurrency={homeCurrency}
+        existingWalletCardNames={workspace.cards.map((c) => c.name)}
+        catalogCards={catalogCards}
+        catalogPrograms={catalogPrograms}
+        isFirstTime={onboardingIsFirstTime}
+        onComplete={handleCompleteOnboarding}
+        onSkip={handleSkipOnboarding}
+      />
+
       {/* Loyalty Account Link & Point Status Sync Modal */}
       <ProgramSyncModal
         open={syncTarget !== null}
@@ -1578,10 +1917,18 @@ export function App() {
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={(authedUser, remoteWorkspace) => {
           setUser(authedUser);
+          setGuestSandboxMode(false);
           setHomeCurrency(authedUser.homeCurrency);
           setWorkspace(remoteWorkspace);
           void checkIsCreator().then(setIsCreator);
-          showToast(`Welcome, ${authedUser.displayName}. Your ledger is synced.`);
+          void fetchProgramLinksRemote().then(setProgramLinks);
+          if (!authedUser.onboardingCompleted) {
+            setOnboardingIsFirstTime(true);
+            setOnboardingModalOpen(true);
+            showToast(`Welcome, ${authedUser.displayName}! Pick your cards to begin at 0 miles.`);
+          } else {
+            showToast(`Welcome back, ${authedUser.displayName}. Your personal ledger is loaded.`);
+          }
         }}
         onProfileUpdate={(updated) => {
           setUser(updated);

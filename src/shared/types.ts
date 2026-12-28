@@ -41,6 +41,7 @@ export interface UserProfile {
   homeCurrency: string;
   createdAt: string;
   accountStatus?: "active" | "suspended";
+  onboardingCompleted?: boolean;
 }
 
 export interface LoyaltyProgram {

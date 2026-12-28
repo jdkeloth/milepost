@@ -230,6 +230,105 @@ const PORTAL_BY_KEY: Record<string, ProgramPortalInfo> = {
     syncTip:
       "Open the ALL.com app to view your Reward Points (2,000 pts = €40 hotel credit).",
   },
+  shopback: {
+    portalUrl: "https://www.shopback.sg",
+    portalLabel: "Open ShopBack Cashback Portal / App",
+    memberIdLabel: "ShopBack Account Label",
+    memberIdExample: "ShopBack SG •••• 2201",
+    suggestedTiers: ["ShopBack Member", "ShopBack Pay User", "ShopBack VIP"],
+    syncTip:
+      "Open the ShopBack App → Account to view your Available & Pending Cashback, or upload a screenshot below to auto-sync.",
+  },
+  uob: {
+    portalUrl: "https://www.uob.com.sg/personal/cards/rewards/index.page",
+    portalLabel: "Open UOB TMRW Rewards",
+    memberIdLabel: "UOB TMRW Account Label",
+    memberIdExample: "UOB TMRW •••• 6812",
+    suggestedTiers: ["UOB Cardmember", "UOB One Account", "UOB Privilege Banking"],
+    syncTip:
+      "Open UOB TMRW → Rewards+ to check your UNI$ or One Cashback balance (1 UNI$ = 2 miles) and sync here.",
+  },
+  linkpoints: {
+    portalUrl: "https://www.fairprice.com.sg/linkpoints",
+    portalLabel: "Open FairPrice / NTUC Link",
+    memberIdLabel: "Link / Trust Card (last 4)",
+    memberIdExample: "•••• 5510",
+    suggestedTiers: ["Link Member", "NTUC Union Member", "Trust Link Cardholder"],
+    syncTip:
+      "Open the FairPrice or Trust Bank app to view your live Linkpoints balance (100 Linkpoints = S$1 off groceries).",
+  },
+  grab: {
+    portalUrl: "https://www.grab.com/sg/rewards/",
+    portalLabel: "Open GrabRewards / GXS",
+    memberIdLabel: "Grab Account Label",
+    memberIdExample: "GrabRewards •••• 7104",
+    suggestedTiers: ["Grab Member", "GrabUnlimited", "GXS Debit Holder"],
+    syncTip:
+      "Open the Grab or GXS Bank app to check your GrabRewards points or instant cashback balance.",
+  },
+  krisplus: {
+    portalUrl: "https://www.singaporeair.com/en_UK/sg/ppsclub-krisflyer/use-miles/krisplus/",
+    portalLabel: "Open Kris+ App Info",
+    memberIdLabel: "Kris+ Linked KF # (last 4)",
+    memberIdExample: "•••• 9042",
+    suggestedTiers: ["Kris+ Member", "KrisFlyer Linked"],
+    syncTip:
+      "Check your Kris+ miles balance in the Kris+ app (remember to transfer newly earned Kris+ miles to KrisFlyer within 21 days!).",
+  },
+  rakuten: {
+    portalUrl: "https://www.rakuten.com",
+    portalLabel: "Open Rakuten Cash Back",
+    memberIdLabel: "Rakuten Account Label",
+    memberIdExample: "Rakuten •••• 3019",
+    suggestedTiers: ["Rakuten Cash Back", "Rakuten Amex MR Earning"],
+    syncTip:
+      "Check your pending & confirmed Rakuten Cash Back or Amex Membership Rewards balance on Rakuten.com or the app.",
+  },
+  cashrewards: {
+    portalUrl: "https://www.cashrewards.com.au",
+    portalLabel: "Open Cashrewards Australia",
+    memberIdLabel: "Cashrewards Account Label",
+    memberIdExample: "Cashrewards AU",
+    suggestedTiers: ["Cashrewards Member", "Cashrewards Max (ANZ)"],
+    syncTip:
+      "Open the Cashrewards app to check your Approved & Pending Cashback balance in AUD.",
+  },
+  topcashback: {
+    portalUrl: "https://www.topcashback.co.uk",
+    portalLabel: "Open TopCashback",
+    memberIdLabel: "TopCashback Account Label",
+    memberIdExample: "TopCashback UK/US",
+    suggestedTiers: ["Classic Member", "Plus Member"],
+    syncTip:
+      "Check your Payable & Pending cashback in TopCashback (remember you can boost payouts by up to 5% via Avios / gift cards).",
+  },
+  youtrip: {
+    portalUrl: "https://www.you.co/sg/",
+    portalLabel: "Open YouTrip Perks",
+    memberIdLabel: "YouTrip Card (last 4)",
+    memberIdExample: "•••• 7688",
+    suggestedTiers: ["YouTrip Member"],
+    syncTip:
+      "Track your YouTrip Perks cashback (up to 10% on Agoda, Trip.com, Klook, Expedia) right from the YouTrip app.",
+  },
+  wise: {
+    portalUrl: "https://wise.com",
+    portalLabel: "Open Wise Multi-Currency Account",
+    memberIdLabel: "Wise Account Label",
+    memberIdExample: "Wise Multi-Currency",
+    suggestedTiers: ["Wise Personal", "Wise Business"],
+    syncTip:
+      "Check your Wise balance cashback / interest returns inside the Wise app.",
+  },
+  revolut: {
+    portalUrl: "https://www.revolut.com",
+    portalLabel: "Open Revolut RevPoints",
+    memberIdLabel: "Revolut Account Label",
+    memberIdExample: "Revolut RevPoints",
+    suggestedTiers: ["Standard", "Plus", "Premium", "Metal", "Ultra"],
+    syncTip:
+      "Open the Revolut app → RevPoints to view your live RevPoints balance (transferable 1:1 to KrisFlyer, Avios & Flying Blue!).",
+  },
 };
 
 const DEFAULT_PORTAL: ProgramPortalInfo = {
@@ -249,7 +348,18 @@ export function resolveProgramPortalInfo(
 ): ProgramPortalInfo {
   const s = `${programId} ${programName} ${shortName}`.toLowerCase();
   if (s.includes("yuu")) return PORTAL_BY_KEY.yuu;
+  if (s.includes("shopback")) return PORTAL_BY_KEY.shopback;
+  if (s.includes("kris+")) return PORTAL_BY_KEY.krisplus;
   if (s.includes("krisflyer") || s.includes("singapore airlines")) return PORTAL_BY_KEY.krisflyer;
+  if (s.includes("linkpoints") || s.includes("fairprice") || s.includes("trust")) return PORTAL_BY_KEY.linkpoints;
+  if (s.includes("grab") || s.includes("gxs")) return PORTAL_BY_KEY.grab;
+  if (s.includes("rakuten")) return PORTAL_BY_KEY.rakuten;
+  if (s.includes("cashrewards")) return PORTAL_BY_KEY.cashrewards;
+  if (s.includes("topcashback")) return PORTAL_BY_KEY.topcashback;
+  if (s.includes("youtrip")) return PORTAL_BY_KEY.youtrip;
+  if (s.includes("wise")) return PORTAL_BY_KEY.wise;
+  if (s.includes("revolut") || s.includes("revpoints")) return PORTAL_BY_KEY.revolut;
+  if (s.includes("uob")) return PORTAL_BY_KEY.uob;
   if (s.includes("takashimaya")) return PORTAL_BY_KEY.takashimaya;
   if (s.includes("safra")) return PORTAL_BY_KEY.safra;
   if (s.includes("posb")) return PORTAL_BY_KEY.posb;

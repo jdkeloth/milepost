@@ -8,7 +8,7 @@ export default defineConfig({
     compatibilityFlags: ["nodejs_compat"],
     assets: {
       notFoundHandling: "single-page-application",
-      runWorkerFirst: ["/api/*"],
+      runWorkerFirst: ["/api/*", "/.well-known/*"],
     },
     observability: {
       enabled: true,
@@ -27,6 +27,9 @@ export default defineConfig({
         name: "milepost-db",
       }),
       AI: bindings.ai(),
+      MERIDIAN: bindings.worker({
+        worker: "clappstudios-meridian",
+      }),
     },
   },
 });

@@ -56,6 +56,7 @@ interface PortfolioViewProps {
   catalogPrograms: ProgramPreset[];
   programLinks: ProgramAccountLink[];
   onOpenProgramSync: (target: SyncTargetProgram) => void;
+  onOpenCardCustomizer?: () => void;
   onNavigateHref: (href: string) => void;
   onAddProgram: (p: Omit<LoyaltyProgram, "id" | "createdAt">) => Promise<LoyaltyProgram>;
   onUpdateProgram: (
@@ -90,9 +91,11 @@ export function PortfolioView({
   catalogPrograms,
   programLinks,
   onOpenProgramSync,
+  onOpenCardCustomizer,
   onNavigateHref,
   onAddProgram,
   onAddCard,
+  onDeleteCard,
 }: PortfolioViewProps) {
   // Show ALL global cards right on the page (local country sorted first!)
   const [regionFilter, setRegionFilter] = useState<string>("All");
@@ -537,18 +540,51 @@ export function PortfolioView({
 
       {/* SECTION 01: Your Active Wallet (Visual Card Showcase) */}
       <section className="space-y-5">
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <p className="mp-kicker text-[#1B6B5A]">Section 01 · Your Active Wallet</p>
             <h2 className="font-editorial text-2xl sm:text-3xl text-[#171614] mt-0.5">
               Cards you are currently tracking ({workspace.cards.length})
             </h2>
           </div>
-          <span className="font-mono text-xs text-[#5C5850]">
-            Total Value: {formatMoney(summary.totalEstimatedValue, homeCurrency, 0)}
-          </span>
+          <div className="flex items-center gap-3">
+            {onOpenCardCustomizer && (
+              <button
+                type="button"
+                onClick={onOpenCardCustomizer}
+                className="mp-btn-secondary text-xs py-1.5 px-3 cursor-pointer"
+              >
+                <Sliders className="w-3.5 h-3.5 text-[#C85A32]" />
+                Customize Wallet Cards
+              </button>
+            )}
+            <span className="font-mono text-xs text-[#5C5850]">
+              Total Value: {formatMoney(summary.totalEstimatedValue, homeCurrency, 0)}
+            </span>
+          </div>
         </div>
 
+        {workspace.cards.length === 0 ? (
+          <div className="p-8 bg-[#FFFFFF] border-2 border-dashed border-[#D9D2C4] rounded-[8px] text-center space-y-3">
+            <p className="font-editorial text-2xl text-[#171614]">
+              Your wallet starts clean at 0 miles
+            </p>
+            <p className="text-xs text-[#5C5850] max-w-md mx-auto">
+              Pick the exact credit, debit, or loyalty cards you carry below—or launch the
+              quick card picker to add multiple cards at once.
+            </p>
+            {onOpenCardCustomizer && (
+              <button
+                type="button"
+                onClick={onOpenCardCustomizer}
+                className="mp-btn-accent text-xs py-2.5 px-5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Pick My Cards Now
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {workspace.cards.map((card) => {
             const cm = summary.cardMetricsMap[card.id];
@@ -560,15 +596,18 @@ export function PortfolioView({
               ...card.categories.map((c) => c.rate + (c.deferredRate || 0)),
               0
             );
+            const pType = getCardProductType(presetMatch ?? card);
 
             return (
-              <PageLink
+              <div
                 key={card.id}
-                href={`${countryPrefix}/card/${encodeURIComponent(card.id)}`}
-                onNavigateHref={onNavigateHref}
                 className="group bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#C85A32] rounded-[6px] p-4 flex flex-col justify-between gap-3.5 transition shadow-[0_4px_16px_rgba(23,22,20,0.03)]"
               >
-                <div className="transition-transform duration-300 group-hover:-translate-y-0.5">
+                <PageLink
+                  href={`${countryPrefix}/card/${encodeURIComponent(card.id)}`}
+                  onNavigateHref={onNavigateHref}
+                  className="block transition-transform duration-300 group-hover:-translate-y-0.5"
+                >
                   <CreditCardGraphic
                     presetId={presetMatch?.presetId}
                     name={card.name}
@@ -581,13 +620,27 @@ export function PortfolioView({
                     cardTier={presetMatch?.cardTier}
                     compact
                   />
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#171614] truncate pr-2">
+                </PageLink>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <PageLink
+                      href={`${countryPrefix}/card/${encodeURIComponent(card.id)}`}
+                      onNavigateHref={onNavigateHref}
+                      className="font-medium text-[#171614] hover:text-[#C85A32] truncate pr-1"
+                    >
                       {card.name}
+                    </PageLink>
+                    <span
+                      className={`shrink-0 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-[3px] ${
+                        pType === "debit"
+                          ? "bg-[#EAF3FA] text-[#1D5488]"
+                          : pType === "loyalty"
+                            ? "bg-[#FFF3E6] text-[#B85414]"
+                            : "bg-[#F4F0E8] text-[#5C5850]"
+                      }`}
+                    >
+                      {CARD_PRODUCT_LABELS[pType]}
                     </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#8B867C] group-hover:text-[#C85A32] shrink-0 transition" />
                   </div>
                   <div className="flex items-center justify-between text-[11px] font-mono text-[#5C5850]">
                     <span>
@@ -597,11 +650,34 @@ export function PortfolioView({
                       +{formatPoints(cm?.totalEffectivePoints ?? 0)}
                     </span>
                   </div>
+                  <div className="pt-2 border-t border-[#F1ECE3] flex items-center justify-between text-[11px]">
+                    <PageLink
+                      href={`${countryPrefix}/card/${encodeURIComponent(card.id)}`}
+                      onNavigateHref={onNavigateHref}
+                      className="text-[#5C5850] hover:text-[#171614] inline-flex items-center gap-1"
+                    >
+                      Inspect
+                      <ArrowRight className="w-3 h-3" />
+                    </PageLink>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Remove "${card.name}" from your active wallet?`)) {
+                          void onDeleteCard(card.id);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 text-[#8B867C] hover:text-[#9E2A2B] transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Remove
+                    </button>
+                  </div>
                 </div>
-              </PageLink>
+              </div>
             );
           })}
         </div>
+        )}
       </section>
 
       {/* SECTION 02: ALL GLOBAL CARDS VISUAL GALLERY (Displayed Directly on Page!) */}
@@ -884,9 +960,9 @@ export function PortfolioView({
               Link &amp; sync your point status with every rewards brand
             </h2>
             <p className="text-xs text-[#5C5850] mt-1 max-w-2xl">
-              Connect your live points balance, elite status tier, and expiry dates for yuu
-              Rewards, KrisFlyer, POSB Daily$, SAFRA, Takashimaya, Qantas, Everyday Rewards,
-              and more — with zero passwords required.
+              Connect your live points or cashback balance, elite status tier, and expiry dates for yuu
+              Rewards, ShopBack, KrisFlyer, UOB Rewards, POSB Daily$, FairPrice Linkpoints, Grab,
+              Rakuten, Cashrewards, TopCashback, Qantas, Everyday Rewards, and more — with zero passwords required.
             </p>
           </div>
 
@@ -895,7 +971,7 @@ export function PortfolioView({
               { id: "all", label: "All Brands" },
               { id: "airline", label: "Airlines" },
               { id: "bank", label: "Banks" },
-              { id: "travel", label: "Everyday (yuu, ER, Takashimaya)" },
+              { id: "travel", label: "Cashback & Everyday (ShopBack, yuu, Linkpoints, Rakuten)" },
               { id: "hotel", label: "Hotels" },
             ].map((f) => (
               <button

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Calendar,
+  Camera,
   CheckCircle2,
   ExternalLink,
   Link2,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import type {
@@ -18,7 +20,7 @@ import type {
 } from "../../shared/types.ts";
 import { resolveProgramPortalInfo } from "../../shared/programSync.ts";
 import { formatPoints } from "../../shared/engine.ts";
-import { parseStatementWithAI } from "../lib/api.ts";
+import { parseScreenshotWithAI, parseStatementWithAI } from "../lib/api.ts";
 import { BrandEmblemBadge } from "./CardVisual.tsx";
 
 export interface SyncTargetProgram {
@@ -103,11 +105,13 @@ export function ProgramSyncModal({
   const [reconcileLedger, setReconcileLedger] = useState(true);
   const [note, setNote] = useState("");
   const [pasteText, setPasteText] = useState("");
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiFeedback, setAiFeedback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncMethod, setSyncMethod] = useState<ProgramSyncMethod>("manual");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!open || !target) return;
@@ -126,6 +130,7 @@ export function ProgramSyncModal({
     setReconcileLedger(true);
     setNote("");
     setPasteText("");
+    setScreenshotPreview(null);
     setAiFeedback(null);
     setError(null);
     setSyncMethod("manual");
@@ -138,6 +143,73 @@ export function ProgramSyncModal({
     target.shortName,
     target.presetId || target.programId
   );
+
+  async function compressImageToDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read image file."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Unsupported image format. Please use PNG, JPG, or WEBP."));
+        img.onload = () => {
+          const maxDim = 1024;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(String(reader.result));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.84));
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleScreenshotFile(file: File) {
+    if (!target) return;
+    setAiBusy(true);
+    setAiFeedback(null);
+    setError(null);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setScreenshotPreview(dataUrl);
+      const parsed = await parseScreenshotWithAI(target.name, dataUrl);
+      const found: string[] = [];
+      if (parsed.balance !== null) {
+        setBalanceStr(String(parsed.balance));
+        found.push(`Balance: ${formatPoints(parsed.balance)} ${target.unitName}`);
+      }
+      if (parsed.tierStatus) {
+        setTierStatus(parsed.tierStatus);
+        found.push(`Status: ${parsed.tierStatus}`);
+      }
+      if (parsed.expiryDate) {
+        setExpiryDate(parsed.expiryDate);
+        found.push(`Expiry: ${parsed.expiryDate}`);
+      }
+      if (parsed.memberIdMasked) {
+        setMemberIdMasked(parsed.memberIdMasked);
+      }
+      setSyncMethod("ai_statement");
+      setNote("AI screenshot scan");
+      if (found.length > 0) {
+        setAiFeedback(`Scanned from screenshot: ${found.join(" · ")} — review below and tap Sync.`);
+        setTab("quick");
+      } else {
+        setAiFeedback("Screenshot uploaded, but no clear points balance was detected. You can type the balance directly or crop closer to your points total.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not scan screenshot.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   async function handleParseAI() {
     if (!target || !pasteText.trim()) return;
@@ -297,7 +369,7 @@ export function ProgramSyncModal({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 text-[#C85A32]" />
-              AI Statement / App Paste
+              AI Screenshot &amp; Statement Sync
             </button>
           </div>
 
@@ -316,30 +388,84 @@ export function ProgramSyncModal({
           )}
 
           {tab === "ai" ? (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              {/* Screenshot Vision AI Upload */}
+              <div className="p-4 bg-[#FAF7F2] border border-dashed border-[#C85A32]/60 rounded-[6px] space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Camera className="w-4 h-4 text-[#C85A32] shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-semibold text-[#171614]">
+                        Upload App Screenshot ({target.shortName})
+                      </p>
+                      <p className="text-[11px] text-[#5C5850] mt-0.5 leading-relaxed">
+                        Take a screenshot of your {target.shortName} home screen (yuu, ShopBack, KrisFlyer, UOB TMRW, DBS digibank, etc.) and Milepost Vision AI reads your balance automatically.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleScreenshotFile(file);
+                    e.target.value = "";
+                  }}
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={aiBusy}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="mp-btn-accent text-xs py-2 px-4 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {aiBusy ? "Scanning screenshot with AI..." : "Choose App Screenshot (PNG/JPG)"}
+                  </button>
+                  {screenshotPreview && (
+                    <img
+                      src={screenshotPreview}
+                      alt="Uploaded loyalty screenshot"
+                      className="h-11 w-16 object-cover rounded-[4px] border border-[#E5DFD3]"
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="h-px flex-1 bg-[#E5DFD3]" />
+                <span className="text-[10px] uppercase tracking-[0.14em] text-[#8B867C]">
+                  Or Paste Text / E-Statement
+                </span>
+                <span className="h-px flex-1 bg-[#E5DFD3]" />
+              </div>
+
               <div>
                 <label className="mp-label">
                   Paste text from your {target.shortName} app, SMS alert, or e-statement
                 </label>
                 <textarea
-                  rows={5}
+                  rows={4}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
-                  placeholder={`Example:\n"Your yuu Points balance is 48,250 pts as of today. Member ID 8890-4821. 4,200 points expire 31 Dec 2027."`}
+                  placeholder={`Example:\n"Your ${target.shortName} balance is 48,250 ${target.unitName} as of today. Member ID 8890-4821. 4,200 expire 31 Dec 2027."`}
                   className="mp-input text-xs leading-relaxed"
                 />
                 <p className="text-[11px] text-[#8B867C] mt-1.5">
-                  Milepost AI extracts your live balance, tier status, and expiry date automatically — nothing sensitive is stored.
+                  Milepost AI extracts your live balance, tier status, and expiry date automatically — zero passwords stored.
                 </p>
               </div>
               <button
                 type="button"
                 disabled={aiBusy || !pasteText.trim()}
                 onClick={() => void handleParseAI()}
-                className="mp-btn-accent w-full text-xs"
+                className="mp-btn-secondary w-full text-xs cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
-                {aiBusy ? "Extracting balance with Milepost AI..." : "Extract & Auto-Fill Balance"}
+                <Sparkles className="w-4 h-4 text-[#C85A32]" />
+                {aiBusy ? "Extracting balance with Milepost AI..." : "Extract & Auto-Fill from Text"}
               </button>
             </div>
           ) : (
@@ -358,6 +484,21 @@ export function ProgramSyncModal({
                     onChange={(e) => setBalanceStr(e.target.value)}
                     className="mp-input font-mono text-base font-semibold"
                   />
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {[500, 1000, 5000].map((inc) => (
+                      <button
+                        key={inc}
+                        type="button"
+                        onClick={() => {
+                          const cur = parseFloat(balanceStr.replace(/,/g, "")) || 0;
+                          setBalanceStr(String(Math.round(cur + inc)));
+                        }}
+                        className="px-2 py-0.5 text-[10px] font-mono bg-[#FAF7F2] hover:bg-[#EFE9DE] border border-[#E5DFD3] rounded-[3px] text-[#5C5850] cursor-pointer"
+                      >
+                        +{inc.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="mp-label">{portal.memberIdLabel}</label>

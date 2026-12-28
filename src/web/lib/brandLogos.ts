@@ -67,6 +67,11 @@ export const OFFICIAL_BRAND_FILES: Record<string, { label: string; src: string }
   unionpay: { label: "UnionPay", src: "/brands/unionpay.svg" },
   takashimaya: { label: "Takashimaya", src: "/brands/takashimaya.svg" },
   safra: { label: "SAFRA", src: "/brands/safra-color.png" },
+  shopback: { label: "ShopBack", src: "/brands/shopback-logo.png" },
+  grab: { label: "Grab", src: "/brands/grab.svg" },
+  rakuten: { label: "Rakuten", src: "/brands/rakuten.svg" },
+  wise: { label: "Wise", src: "/brands/wise.svg" },
+  revolut: { label: "Revolut", src: "/brands/revolut.svg" },
 };
 
 /**
@@ -82,9 +87,13 @@ export const FEATURED_BANK_LOGOS: BrandLogoMeta[] = [
   { slug: "hsbc", label: "HSBC", src: "/brands/hsbc.svg", filterKey: "hsbc" },
   { slug: "sc", label: "Standard Chartered", src: "/brands/sc.svg", filterKey: "standard chartered" },
   { slug: "yuu", label: "yuu", src: "/brands/yuu.png", filterKey: "yuu" },
+  { slug: "shopback", label: "ShopBack", src: "/brands/shopback-logo.png", filterKey: "shopback" },
   { slug: "safra", label: "SAFRA", src: "/brands/safra-color.png", filterKey: "safra" },
   { slug: "takashimaya", label: "Takashimaya", src: "/brands/takashimaya.svg", filterKey: "takashimaya" },
   { slug: "unionpay", label: "UnionPay", src: "/brands/unionpay.svg", filterKey: "unionpay" },
+  { slug: "wise", label: "Wise", src: "/brands/wise.svg", filterKey: "wise" },
+  { slug: "revolut", label: "Revolut", src: "/brands/revolut.svg", filterKey: "revolut" },
+  { slug: "grab", label: "Grab / GXS", src: "/brands/grab.svg", filterKey: "gxs" },
   { slug: "woolworths", label: "Woolworths", src: "/brands/woolworths.svg", filterKey: "woolworths" },
   { slug: "coles", label: "Coles", src: "/brands/coles.svg", filterKey: "coles" },
   { slug: "flybuys", label: "Flybuys", src: "/brands/flybuys.svg", filterKey: "flybuys" },
@@ -156,6 +165,11 @@ export function resolveCardBrandLogos(
   else if (iss.includes("adcb")) push("adcb");
   else if (iss.includes("hdfc")) push("hdfc");
   else if (iss.includes("axis")) push("axis");
+  else if (iss.includes("wise")) push("wise");
+  else if (iss.includes("revolut")) push("revolut");
+  else if (iss.includes("gxs") || iss.includes("grab")) push("grab");
+  else if (iss.includes("shopback")) push("shopback");
+  else if (iss.includes("rakuten")) push("rakuten");
 
   // Co-brand Partner Logo (Airline / Retail / Hotel)
   if (full.includes("yuu")) push("yuu");
@@ -194,6 +208,11 @@ export function resolveProgramBrandLogo(
   shortName = ""
 ): { label: string; src: string } | null {
   const s = `${name} ${shortName}`.toLowerCase();
+  if (s.includes("shopback")) return OFFICIAL_BRAND_FILES["shopback"];
+  if (s.includes("grab") || s.includes("gxs")) return OFFICIAL_BRAND_FILES["grab"];
+  if (s.includes("rakuten")) return OFFICIAL_BRAND_FILES["rakuten"];
+  if (s.includes("wise")) return OFFICIAL_BRAND_FILES["wise"];
+  if (s.includes("revolut") || s.includes("revpoints")) return OFFICIAL_BRAND_FILES["revolut"];
   if (s.includes("posb")) return OFFICIAL_BRAND_FILES["posb"];
   if (s.includes("takashimaya")) return OFFICIAL_BRAND_FILES["takashimaya"];
   if (s.includes("safra")) return OFFICIAL_BRAND_FILES["safra"];
@@ -202,7 +221,7 @@ export function resolveProgramBrandLogo(
   if (s.includes("uob")) return OFFICIAL_BRAND_FILES["uob"];
   if (s.includes("ocbc")) return OFFICIAL_BRAND_FILES["ocbc"];
   if (s.includes("yuu")) return OFFICIAL_BRAND_FILES["yuu"];
-  if (s.includes("krisflyer") || s.includes("singapore airlines")) return OFFICIAL_BRAND_FILES["singapore-airlines"];
+  if (s.includes("krisflyer") || s.includes("kris+") || s.includes("singapore airlines")) return OFFICIAL_BRAND_FILES["singapore-airlines"];
   if (s.includes("everyday rewards") || s.includes("woolworths")) return OFFICIAL_BRAND_FILES["everyday-rewards"];
   if (s.includes("flybuys")) return OFFICIAL_BRAND_FILES["flybuys"];
   if (s.includes("qantas")) return OFFICIAL_BRAND_FILES["qantas"];
