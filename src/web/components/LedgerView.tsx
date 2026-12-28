@@ -446,7 +446,7 @@ export function LedgerView({
           <PageLink
             href={`${countryPrefix}/cards`}
             onNavigateHref={onNavigateHref}
-            className="aspect-[1.586/1] rounded-[10px] border-2 border-dashed border-[#D5CEC0] hover:border-[#C85A32] bg-[#FFFFFF] hover:bg-[#FDF6F0] p-5 flex flex-col items-center justify-center text-center gap-2 transition group"
+            className="h-full min-h-[190px] rounded-[8px] border-2 border-dashed border-[#D5CEC0] hover:border-[#C85A32] bg-[#FFFFFF] hover:bg-[#FDF6F0] p-5 flex flex-col items-center justify-center text-center gap-2 transition group"
           >
             <span className="w-9 h-9 rounded-full bg-[#FDF1EB] text-[#C85A32] flex items-center justify-center group-hover:scale-105 transition">
               <Plus className="w-5 h-5" />

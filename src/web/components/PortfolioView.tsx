@@ -428,13 +428,14 @@ export function PortfolioView({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#8B867C] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#8B867C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={cardSearch}
                 onChange={(e) => setCardSearch(e.target.value)}
-                placeholder="Search yuu, Qantas, Everyday, Chase, Amex, ANA…"
-                className="mp-input py-2 pl-8 text-xs w-64 sm:w-72"
+                placeholder="Search yuu, Qantas, Everyday, Chase, Amex…"
+                style={{ paddingLeft: "2.15rem" }}
+                className="mp-input py-2 text-xs w-64 sm:w-72"
               />
             </div>
             <button
