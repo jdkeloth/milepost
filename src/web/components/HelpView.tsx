@@ -247,7 +247,8 @@ export function HelpView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search rounding blocks, yuu, caps, Google login…"
-              className="mp-input pl-10 py-3 text-sm bg-[#FFFFFF]"
+              style={{ paddingLeft: "2.5rem" }}
+              className="mp-input py-3 text-sm bg-[#FFFFFF]"
             />
           </div>
           <p className="text-[11px] text-[#8B867C]">

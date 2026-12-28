@@ -1636,7 +1636,8 @@ export function CreatorHubPage({
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
                     placeholder="Search name, email, currency…"
-                    className="mp-input pl-8 py-1.5 text-xs w-56"
+                    style={{ paddingLeft: "2rem" }}
+                    className="mp-input py-1.5 text-xs w-56"
                   />
                 </div>
                 <select

@@ -914,7 +914,7 @@ export function App() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-6"
+            className="hidden lg:flex items-center gap-4 xl:gap-5"
           >
             {NAV_ITEMS.map((item) => {
               const active = activeNavKey === item.id;
@@ -1012,7 +1012,7 @@ export function App() {
                     setAuthModalMode("login");
                     setAuthModalOpen(true);
                   }}
-                  className="hidden sm:inline-block text-xs font-medium text-[#5C5850] hover:text-[#171614] px-2.5 py-1.5 transition cursor-pointer"
+                  className="hidden sm:inline-block text-xs font-medium text-[#5C5850] hover:text-[#171614] px-2 py-1.5 transition cursor-pointer whitespace-nowrap"
                 >
                   {strings.signIn}
                 </button>
@@ -1022,7 +1022,7 @@ export function App() {
                     setAuthModalMode("register");
                     setAuthModalOpen(true);
                   }}
-                  className="mp-btn-accent text-xs py-2 px-3.5"
+                  className="mp-btn-accent text-xs py-2 px-3.5 whitespace-nowrap"
                 >
                   {strings.saveToCloud}
                 </button>
