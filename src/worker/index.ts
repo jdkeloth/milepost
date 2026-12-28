@@ -569,4 +569,150 @@ ${contextSummary}`;
   });
 });
 
+// Smart AI Loyalty Statement / App Balance Parser (Zero password — parses pasted balance text)
+const parseStatementSchema = z.object({
+  programName: z.string().min(1).max(120),
+  rawText: z.string().min(2).max(4000),
+});
+
+function deterministicParseLoyaltyText(rawText: string): {
+  balance: number | null;
+  tierStatus: string | null;
+  expiryDate: string | null;
+  memberIdMasked: string | null;
+} {
+  const clean = rawText.replace(/\r/g, "\n");
+  let balance: number | null = null;
+
+  // Match patterns like "48,250 yuu Points", "Balance: 124,600 miles", "Daily$ 45.20", "18,400 pts"
+  const contextualPatterns = [
+    /(?:total|available|current|your|balance|points|miles|yuu|krisflyer|qantas|velocity|avios|safra\$?|daily\$?)[^\d\n]{0,28}([\d,]+(?:\.\d{1,2})?)/i,
+    /([\d,]+(?:\.\d{1,2})?)\s*(?:yuu\s*points?|krisflyer\s*miles?|qantas\s*points?|velocity\s*points?|bonus\s*points?|safrapoints?|avios|asia\s*miles|treats\s*points?|scene\+?\s*points?|points?|miles?|pts|mpd)/i,
+  ];
+  for (const rx of contextualPatterns) {
+    const m = clean.match(rx);
+    if (m?.[1]) {
+      const val = parseFloat(m[1].replace(/,/g, ""));
+      if (Number.isFinite(val) && val >= 0) {
+        balance = val;
+        break;
+      }
+    }
+  }
+  if (balance === null) {
+    const fallbackNum = clean.match(/\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,2})?)\b/);
+    if (fallbackNum?.[1]) {
+      const val = parseFloat(fallbackNum[1].replace(/,/g, ""));
+      if (Number.isFinite(val) && val >= 0) balance = val;
+    }
+  }
+
+  // Tier status heuristics
+  let tierStatus: string | null = null;
+  const tierMatch = clean.match(
+    /(Solitaire PPS Club|PPS Club|KrisFlyer Elite Gold|KrisFlyer Elite Silver|Platinum One|Platinum Elite|Titanium Elite|Gold Elite|Silver Elite|Globalist|Explorist|Discoverist|Diamond|Platinum|Gold|Silver|Bronze|Everyday Extra|OnePass|Takashimaya Prestige|SAFRA Life Member|yuu Member)/i
+  );
+  if (tierMatch?.[1]) tierStatus = tierMatch[1];
+
+  // Expiry date (YYYY-MM-DD or DD Mon YYYY)
+  let expiryDate: string | null = null;
+  const isoDate = clean.match(/(20\d{2}-\d{2}-\d{2})/);
+  if (isoDate?.[1]) {
+    expiryDate = isoDate[1];
+  } else {
+    const textDate = clean.match(
+      /(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(20\d{2})/i
+    );
+    if (textDate) {
+      const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+      const mo = months.indexOf(textDate[2].toLowerCase().slice(0, 3)) + 1;
+      if (mo > 0) {
+        expiryDate = `${textDate[3]}-${String(mo).padStart(2, "0")}-${textDate[1].padStart(2, "0")}`;
+      }
+    }
+  }
+
+  // Masked membership ID (last 4 digits near member/account/card/ID)
+  let memberIdMasked: string | null = null;
+  const idMatch = clean.match(/(?:member|account|card|yuu\s*id|krisflyer\s*#?|ff\s*#?)[^\d\n]{0,16}(\d{4,16})/i);
+  if (idMatch?.[1]) {
+    memberIdMasked = `•••• ${idMatch[1].slice(-4)}`;
+  }
+
+  return { balance, tierStatus, expiryDate, memberIdMasked };
+}
+
+app.post("/api/sync/parse-statement", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = parseStatementSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Please paste your loyalty balance or statement text." }, 400);
+  }
+
+  const { programName, rawText } = parsed.data;
+  const fallback = deterministicParseLoyaltyText(rawText);
+
+  if (c.env.AI) {
+    try {
+      const res = (await c.env.AI.run(
+        "@cf/meta/llama-3.1-8b-instruct" as Parameters<Ai["run"]>[0],
+        {
+          messages: [
+            {
+              role: "system",
+              content:
+                'Extract loyalty account balance info from pasted user text. Return ONLY strict JSON with keys: {"balance": number|null, "tierStatus": string|null, "expiryDate": "YYYY-MM-DD"|null, "memberIdLast4": string|null}. Never invent values not present in text.',
+            },
+            {
+              role: "user",
+              content: `Program: ${programName}\nText:\n${rawText.slice(0, 2000)}`,
+            },
+          ],
+          max_tokens: 180,
+          temperature: 0.1,
+        } as Record<string, unknown>
+      )) as { response?: string };
+
+      const raw = res?.response ?? "";
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const aiObj = JSON.parse(jsonMatch[0]) as {
+          balance?: number | string | null;
+          tierStatus?: string | null;
+          expiryDate?: string | null;
+          memberIdLast4?: string | null;
+        };
+        const aiBal =
+          typeof aiObj.balance === "number"
+            ? aiObj.balance
+            : typeof aiObj.balance === "string"
+              ? parseFloat(aiObj.balance.replace(/,/g, ""))
+              : null;
+
+        return c.json({
+          ok: true,
+          source: "workers-ai",
+          balance: aiBal !== null && Number.isFinite(aiBal) ? aiBal : fallback.balance,
+          tierStatus: aiObj.tierStatus || fallback.tierStatus,
+          expiryDate:
+            aiObj.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(aiObj.expiryDate)
+              ? aiObj.expiryDate
+              : fallback.expiryDate,
+          memberIdMasked: aiObj.memberIdLast4
+            ? `•••• ${String(aiObj.memberIdLast4).replace(/\D/g, "").slice(-4)}`
+            : fallback.memberIdMasked,
+        });
+      }
+    } catch {
+      // Fall through cleanly to deterministic parser
+    }
+  }
+
+  return c.json({
+    ok: true,
+    source: "smart-parser",
+    ...fallback,
+  });
+});
+
 export default app;

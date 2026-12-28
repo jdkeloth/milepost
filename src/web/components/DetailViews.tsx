@@ -1,19 +1,42 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Plus, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Link2,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import type {
   LoyaltyProgram,
   PortfolioSummary,
+  ProgramAccountLink,
   RedemptionGoal,
   RewardCard,
   WorkspaceState,
 } from "../../shared/types.ts";
-import type { CardPreset, ProgramPreset } from "../../shared/presets.ts";
+import {
+  getCardProductType,
+  type CardPreset,
+  type ProgramPreset,
+} from "../../shared/presets.ts";
+import { resolveProgramPortalInfo } from "../../shared/programSync.ts";
 import {
   formatMoney,
   formatPoints,
   previewSingleTransaction,
 } from "../../shared/engine.ts";
 import { BrandEmblemBadge, CreditCardGraphic } from "./CardVisual.tsx";
+import {
+  formatRelativeSyncTime,
+  getExpiryWarning,
+  type SyncTargetProgram,
+} from "./ProgramSyncModal.tsx";
 
 export interface RouteLinkProps {
   href: string;
@@ -216,11 +239,33 @@ export function CardDetailPage({
 
         <div className="lg:col-span-7 space-y-5">
           <div>
-            <p className="mp-kicker text-[#C85A32]">
-              {displayCard.issuer} · {displayCard.currency}
-              {presetCard ? ` · ${presetCard.region}` : ""}
-            </p>
-            <h1 className="font-editorial text-[34px] sm:text-[42px] leading-[1.08] text-[#171614] mt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {(() => {
+                const pType = getCardProductType(presetCard ?? displayCard);
+                return (
+                  <span
+                    className={`text-[10px] font-semibold uppercase tracking-[0.12em] px-2 py-0.5 rounded-[3px] border ${
+                      pType === "debit"
+                        ? "bg-[#EAF3FA] text-[#1D5488] border-[#C6DDF2]"
+                        : pType === "loyalty"
+                          ? "bg-[#FFF3E6] text-[#B85414] border-[#F2D3B3]"
+                          : "bg-[#FAF7F2] text-[#5C5850] border-[#E5DFD3]"
+                    }`}
+                  >
+                    {pType === "debit"
+                      ? "Debit Card"
+                      : pType === "loyalty"
+                        ? "Loyalty Card"
+                        : "Credit Card"}
+                  </span>
+                );
+              })()}
+              <p className="mp-kicker text-[#C85A32]">
+                {displayCard.issuer} · {displayCard.currency}
+                {presetCard ? ` · ${presetCard.region}` : ""}
+              </p>
+            </div>
+            <h1 className="font-editorial text-[34px] sm:text-[42px] leading-[1.08] text-[#171614] mt-1.5">
               {displayCard.name}
             </h1>
             {presetCard?.tagline && (
@@ -547,6 +592,8 @@ export function BrandDetailPage({
   homeCurrency,
   catalogCards,
   catalogPrograms,
+  programLinks,
+  onOpenProgramSync,
   onNavigateHref,
   onAddProgram,
   onUpdateProgram,
@@ -559,6 +606,8 @@ export function BrandDetailPage({
   homeCurrency: string;
   catalogCards: CardPreset[];
   catalogPrograms: ProgramPreset[];
+  programLinks: ProgramAccountLink[];
+  onOpenProgramSync: (target: SyncTargetProgram) => void;
   onNavigateHref: (href: string) => void;
   onAddProgram: (p: Omit<LoyaltyProgram, "id" | "createdAt">) => Promise<LoyaltyProgram>;
   onUpdateProgram: (
@@ -606,6 +655,41 @@ export function BrandDetailPage({
       c.defaultProgramPresetId === presetProgram?.presetId ||
       c.defaultProgramPresetId === slug
   );
+  const linkedAccount =
+    programLinks.find(
+      (l) =>
+        (walletProgram && l.programId === walletProgram.id) ||
+        (presetProgram && l.programId === presetProgram.presetId) ||
+        l.programName.toLowerCase() === displayProgram.name.toLowerCase()
+    ) ?? null;
+  const portalInfo = resolveProgramPortalInfo(
+    displayProgram.name,
+    displayProgram.shortName,
+    presetProgram?.presetId || walletProgram?.id || slug
+  );
+  const expiryInfo = linkedAccount
+    ? getExpiryWarning(linkedAccount.pointsExpiryDate)
+    : null;
+  const trackedEarned = pm ? Math.max(0, pm.totalCurrentBalance - pm.startingBalance) : 0;
+
+  function openSync() {
+    if (!displayProgram) return;
+    onOpenProgramSync({
+      programId: walletProgram ? walletProgram.id : presetProgram?.presetId || slug,
+      presetId: presetProgram?.presetId,
+      name: displayProgram.name,
+      shortName: displayProgram.shortName,
+      programType: displayProgram.programType,
+      unitName: displayProgram.unitName,
+      currentTrackedEarned: trackedEarned,
+      currentTotalBalance: pm
+        ? pm.totalCurrentBalance
+        : linkedAccount?.syncedBalance ?? 0,
+      brandPrimary: presetProgram?.brandPrimary,
+      brandSecondary: presetProgram?.brandSecondary,
+      brandCode: presetProgram?.brandCode,
+    });
+  }
 
   return (
     <div className="space-y-12 animate-page-enter">
@@ -753,6 +837,102 @@ export function BrandDetailPage({
             </div>
           ) : null}
         </div>
+      </section>
+
+      {/* Linked Loyalty Status & Point Sync Hub for this Brand */}
+      <section className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-6 sm:p-8 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="mp-kicker text-[#1B6B5A] flex items-center gap-1.5">
+              <Link2 className="w-3.5 h-3.5" />
+              Company Account Link &amp; Point Status Sync
+            </p>
+            <h2 className="font-editorial text-2xl text-[#171614]">
+              {linkedAccount
+                ? `${displayProgram.shortName} linked (${linkedAccount.tierStatus})`
+                : `Sync your live ${displayProgram.shortName} status`}
+            </h2>
+            <p className="text-xs text-[#5C5850] max-w-2xl">
+              {linkedAccount
+                ? `Last synced ${formatRelativeSyncTime(linkedAccount.lastSyncedAt)} · ${linkedAccount.memberIdMasked || "Member linked"} · Automatically reconciled with your Milepost spend ledger.`
+                : portalInfo.syncTip}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {portalInfo.portalUrl && (
+              <a
+                href={portalInfo.portalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mp-btn-secondary text-xs py-2"
+              >
+                {portalInfo.portalLabel}
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={openSync}
+              className="mp-btn-accent text-xs py-2 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {linkedAccount ? "Update / Sync Points" : `Link ${displayProgram.shortName} Account`}
+            </button>
+          </div>
+        </div>
+
+        {linkedAccount ? (
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-4 border-t border-[#F1ECE3]">
+            <div className="p-3.5 bg-[#F4F8F5] border border-[#D4E7DF] rounded-[5px]">
+              <p className="text-[10px] uppercase tracking-wider text-[#2E5B4D]">Sync Status</p>
+              <p className="text-sm font-semibold text-[#1B6B5A] mt-1 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" />
+                Synced ({formatRelativeSyncTime(linkedAccount.lastSyncedAt)})
+              </p>
+            </div>
+            <div className="p-3.5 bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px]">
+              <p className="text-[10px] uppercase tracking-wider text-[#8B867C]">Status Tier</p>
+              <p className="text-sm font-semibold text-[#171614] mt-1">
+                {linkedAccount.tierStatus}
+              </p>
+              {linkedAccount.memberIdMasked && (
+                <p className="text-[11px] font-mono text-[#5C5850] mt-0.5">
+                  ID {linkedAccount.memberIdMasked}
+                </p>
+              )}
+            </div>
+            <div className="p-3.5 bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px]">
+              <p className="text-[10px] uppercase tracking-wider text-[#8B867C]">Last Synced Balance</p>
+              <p className="font-mono text-base font-semibold text-[#171614] mt-1">
+                {formatPoints(linkedAccount.syncedBalance)} {displayProgram.unitName}
+              </p>
+            </div>
+            <div
+              className={`p-3.5 rounded-[5px] border ${
+                expiryInfo?.urgent
+                  ? "bg-[#FFF6EC] border-[#F0CFA8]"
+                  : "bg-[#FAF7F2] border-[#E5DFD3]"
+              }`}
+            >
+              <p className="text-[10px] uppercase tracking-wider text-[#8B867C]">Points Expiry</p>
+              <p
+                className={`text-sm font-medium mt-1 flex items-center gap-1.5 ${
+                  expiryInfo?.urgent ? "text-[#B85414]" : "text-[#171614]"
+                }`}
+              >
+                {expiryInfo?.urgent && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+                {expiryInfo ? expiryInfo.label : "No expiry date set"}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-[11px] text-[#5C5850] pt-3 border-t border-[#F1ECE3]">
+            <ShieldCheck className="w-4 h-4 text-[#1B6B5A] shrink-0" />
+            <span>
+              Zero passwords required — use Quick Sync or paste a snippet from your {displayProgram.shortName} app/e-statement for instant AI extraction.
+            </span>
+          </div>
+        )}
       </section>
 
       {/* Cards that earn into this Brand */}

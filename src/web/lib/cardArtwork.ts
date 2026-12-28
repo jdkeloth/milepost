@@ -27,8 +27,17 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "amex-kf-ascend": { src: "/cards/amex-kf-ascend.webp", layout: "iso" },
   "ocbc-90n": { src: "/cards/ocbc-90n.png", layout: "vertical" },
   "sc-journey-sg": { src: "/cards/sc-journey-sg.jpg", layout: "iso" },
+  "dbs-takashimaya": { src: "/cards/dbs-takashimaya.png", layout: "iso" },
+  "dbs-safra": { src: "/cards/dbs-safra.webp", layout: "iso" },
+  "posb-passion": { src: "/cards/posb-passion.webp", layout: "iso" },
+  "dbs-unionpay": { src: "/cards/dbs-unionpay.webp", layout: "iso" },
+  "dbs-safra-debit": { src: "/cards/dbs-safra-debit.webp", layout: "iso" },
+  "dbs-visa-debit": { src: "/cards/dbs-visa-debit.webp", layout: "iso" },
+  "uob-kf-debit": { src: "/cards/uob-kf-debit.png", layout: "iso" },
+  "ocbc-frank-debit": { src: "/cards/ocbc-frank-debit.webp", layout: "iso" },
+  "hsbc-ega-debit-sg": { src: "/cards/hsbc-ega-debit-sg.webp", layout: "iso" },
 
-  // Australia (9)
+  // Australia (11)
   "woolworths-everyday-au": { src: "/cards/woolworths-everyday-au.png", layout: "iso" },
   "flybuys-coles-au": { src: "/cards/flybuys-coles-au.jpg", layout: "iso" },
   "amex-qantas-ult": { src: "/cards/amex-qantas-ult.png", layout: "iso" },
@@ -38,6 +47,8 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "westpac-velocity-black": { src: "/cards/westpac-velocity-black.webp", layout: "iso" },
   "amex-explorer-au": { src: "/cards/amex-explorer-au.png", layout: "iso" },
   "nab-qantas-sig": { src: "/cards/nab-qantas-sig.jpg", layout: "iso" },
+  "qantas-pay-debit-au": { src: "/cards/qantas-pay-debit-au.png", layout: "iso" },
+  "commbank-debit-au": { src: "/cards/commbank-debit-au.png", layout: "contain" },
 
   // United States (10)
   "chase-csp": { src: "/cards/chase-csp.png", layout: "iso" },
@@ -57,6 +68,7 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "barclaycard-avios-plus": { src: "/cards/barclaycard-avios-plus.png", layout: "vertical" },
   "virgin-reward-plus": { src: "/cards/virgin-reward-plus.png", layout: "iso" },
   "hsbc-premier-we-uk": { src: "/cards/hsbc-premier-we-uk.png", layout: "vertical" },
+  "barclays-premier-debit-uk": { src: "/cards/barclays-premier-debit-uk.png", layout: "vertical" },
 
   // Hong Kong (3)
   "sc-cathay": { src: "/cards/sc-cathay.webp", layout: "iso" },
@@ -73,11 +85,13 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "td-aeroplan-vi": { src: "/cards/td-aeroplan-vi.png", layout: "iso" },
   "rbc-avion-vi": { src: "/cards/rbc-avion-vi.png", layout: "iso" },
   "scotia-passport-vi": { src: "/cards/scotia-passport-vi.png", layout: "iso" },
+  "scotia-scene-debit-ca": { src: "/cards/scotia-scene-debit-ca.webp", layout: "iso" },
 
-  // Malaysia (3)
+  // Malaysia (4)
   "maybank-2-premier": { src: "/cards/maybank-2-premier.jpg", layout: "iso" },
   "cimb-travel-we": { src: "/cards/cimb-travel-we.jpg", layout: "iso" },
   "uob-prvi-my": { src: "/cards/uob-prvi-my.jpg", layout: "iso" },
+  "maybank-debit-my": { src: "/cards/maybank-debit-my.webp", layout: "iso" },
 
   // Europe (3)
   "amex-fb-gold-eu": { src: "/cards/amex-fb-gold-eu.webp", layout: "iso" },
@@ -92,6 +106,7 @@ export const CARD_ARTWORK_BY_PRESET: Record<string, CardArtworkMeta> = {
   "hdfc-infinia-in": { src: "/cards/hdfc-infinia-in.jpg", layout: "iso" },
   "axis-atlas-in": { src: "/cards/axis-atlas-in.webp", layout: "iso" },
   "amex-plat-travel-in": { src: "/cards/amex-plat-travel-in.png", layout: "iso" },
+  "hdfc-millennia-debit-in": { src: "/cards/hdfc-millennia-debit-in.png", layout: "iso" },
 };
 
 function normalizeKey(value: string): string {
@@ -108,6 +123,21 @@ for (const preset of CARD_PRESETS) {
 }
 
 const KEYWORD_ALIASES: Array<[string[], string]> = [
+  [["passion", "posb"], "posb-passion"],
+  [["dbs", "takashimaya"], "dbs-takashimaya"],
+  [["dbs", "unionpay"], "dbs-unionpay"],
+  [["safra", "debit"], "dbs-safra-debit"],
+  [["safra", "dbs"], "dbs-safra"],
+  [["dbs", "visa", "debit"], "dbs-visa-debit"],
+  [["krisflyer", "uob", "debit"], "uob-kf-debit"],
+  [["frank", "debit"], "ocbc-frank-debit"],
+  [["everyday", "global", "debit"], "hsbc-ega-debit-sg"],
+  [["qantas", "pay"], "qantas-pay-debit-au"],
+  [["commbank", "debit"], "commbank-debit-au"],
+  [["barclays", "premier", "debit"], "barclays-premier-debit-uk"],
+  [["scene", "debit"], "scotia-scene-debit-ca"],
+  [["maybank", "debit"], "maybank-debit-my"],
+  [["millennia", "debit"], "hdfc-millennia-debit-in"],
   [["dbs", "yuu"], "dbs-yuu"],
   [["posb", "everyday"], "posb-everyday"],
   [["krisflyer", "uob"], "uob-kf"],

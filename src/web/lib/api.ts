@@ -1,7 +1,11 @@
 import type { User } from "@supabase/supabase-js";
 import type {
   CardCategory,
+  CardProductType,
   LoyaltyProgram,
+  ProgramAccountLink,
+  ProgramSyncHistoryEntry,
+  ProgramSyncMethod,
   RedemptionGoal,
   RewardCard,
   RewardTransaction,
@@ -618,6 +622,153 @@ export async function updateCardRequestStatus(
 const GUEST_STORAGE_KEY = "milepost_guest_workspace_v1";
 const GUEST_CURRENCY_KEY = "milepost_guest_currency_v1";
 const PENDING_IMPORT_KEY = "milepost_pending_guest_import_v1";
+const GUEST_LINKS_KEY = "milepost_guest_program_links_v1";
+
+export function loadGuestProgramLinks(): ProgramAccountLink[] {
+  try {
+    const raw = localStorage.getItem(GUEST_LINKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ProgramAccountLink[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveGuestProgramLinks(links: ProgramAccountLink[]): void {
+  try {
+    localStorage.setItem(GUEST_LINKS_KEY, JSON.stringify(links));
+  } catch {
+    // Ignore
+  }
+}
+
+function mapProgramLinkRow(r: Record<string, unknown>): ProgramAccountLink {
+  const rawHist = Array.isArray(r.sync_history) ? r.sync_history : [];
+  return {
+    id: String(r.id),
+    programId: String(r.program_id),
+    programName: String(r.program_name ?? ""),
+    memberIdMasked: String(r.member_id_masked ?? ""),
+    tierStatus: String(r.tier_status ?? "Member"),
+    syncedBalance: Number(r.synced_balance ?? 0),
+    pointsExpiryDate: String(r.points_expiry_date ?? ""),
+    syncMethod: (r.sync_method as ProgramSyncMethod) || "manual",
+    syncStatus: (r.sync_status as ProgramAccountLink["syncStatus"]) || "synced",
+    syncToken: String(r.sync_token ?? ""),
+    portalUrl: String(r.portal_url ?? ""),
+    lastSyncedAt: String(r.last_synced_at ?? r.updated_at ?? new Date().toISOString()),
+    syncHistory: rawHist as ProgramSyncHistoryEntry[],
+    createdAt: String(r.created_at ?? new Date().toISOString()),
+    updatedAt: String(r.updated_at ?? new Date().toISOString()),
+  };
+}
+
+export async function fetchProgramLinksRemote(): Promise<ProgramAccountLink[]> {
+  const { data: authData } = await supabase.auth.getUser();
+  if (!authData.user) return [];
+  const { data, error } = await supabase
+    .from("milepost_program_links")
+    .select("*")
+    .order("last_synced_at", { ascending: false });
+  if (error || !data) return [];
+  return (data as Record<string, unknown>[]).map(mapProgramLinkRow);
+}
+
+export async function upsertProgramLinkRemote(payload: {
+  programId: string;
+  programName: string;
+  memberIdMasked: string;
+  tierStatus: string;
+  syncedBalance: number;
+  pointsExpiryDate: string;
+  syncMethod: ProgramSyncMethod;
+  portalUrl: string;
+  note: string;
+  previousBalance?: number;
+  existingHistory?: ProgramSyncHistoryEntry[];
+}): Promise<ProgramAccountLink> {
+  const userId = await requireUserId();
+  const now = new Date().toISOString();
+  const delta = payload.syncedBalance - (payload.previousBalance ?? 0);
+  const newEntry: ProgramSyncHistoryEntry = {
+    syncedAt: now,
+    balance: payload.syncedBalance,
+    delta,
+    method: payload.syncMethod,
+    note: payload.note || "Balance synced",
+  };
+  const nextHistory = [newEntry, ...(payload.existingHistory ?? [])].slice(0, 12);
+
+  const { data, error } = await supabase
+    .from("milepost_program_links")
+    .upsert(
+      {
+        user_id: userId,
+        program_id: payload.programId,
+        program_name: payload.programName,
+        member_id_masked: payload.memberIdMasked.trim(),
+        tier_status: payload.tierStatus.trim() || "Member",
+        synced_balance: payload.syncedBalance,
+        points_expiry_date: payload.pointsExpiryDate.trim(),
+        sync_method: payload.syncMethod,
+        sync_status: "synced",
+        portal_url: payload.portalUrl.trim(),
+        last_synced_at: now,
+        sync_history: nextHistory,
+        updated_at: now,
+      },
+      { onConflict: "user_id,program_id" }
+    )
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return mapProgramLinkRow(data as Record<string, unknown>);
+}
+
+export async function deleteProgramLinkRemote(programId: string): Promise<void> {
+  const userId = await requireUserId();
+  const { error } = await supabase
+    .from("milepost_program_links")
+    .delete()
+    .eq("user_id", userId)
+    .eq("program_id", programId);
+  if (error) throw new Error(error.message);
+}
+
+export async function parseStatementWithAI(
+  programName: string,
+  rawText: string
+): Promise<{
+  balance: number | null;
+  tierStatus: string | null;
+  expiryDate: string | null;
+  memberIdMasked: string | null;
+  source: string;
+}> {
+  const res = await fetch("/api/sync/parse-statement", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ programName, rawText }),
+  });
+  const data = (await res.json()) as {
+    balance?: number | null;
+    tierStatus?: string | null;
+    expiryDate?: string | null;
+    memberIdMasked?: string | null;
+    source?: string;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || "Could not parse statement text.");
+  return {
+    balance: typeof data.balance === "number" ? data.balance : null,
+    tierStatus: data.tierStatus ?? null,
+    expiryDate: data.expiryDate ?? null,
+    memberIdMasked: data.memberIdMasked ?? null,
+    source: data.source ?? "smart-parser",
+  };
+}
 
 export function loadGuestWorkspace(): WorkspaceState | null {
   try {
@@ -723,6 +874,7 @@ function mapCardRow(r: Record<string, unknown>): RewardCard {
     stackTransferNote: String(r.stack_transfer_note ?? ""),
     categories: Array.isArray(r.categories) ? (r.categories as CardCategory[]) : [],
     accentTone: r.accent_tone as RewardCard["accentTone"],
+    cardCategory: (r.card_category as CardProductType) || "credit",
     createdAt: String(r.created_at),
   };
 }
@@ -896,6 +1048,7 @@ export async function seedSupabaseWorkspace(
         stack_transfer_note: c.stackTransferNote,
         categories: c.categories,
         accent_tone: c.accentTone,
+        card_category: c.cardCategory ?? "credit",
       };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null);
@@ -1123,6 +1276,7 @@ export const api = {
         stack_transfer_note: payload.stackTransferNote,
         categories: payload.categories,
         accent_tone: payload.accentTone,
+        card_category: payload.cardCategory ?? "credit",
       })
       .select("*")
       .single();

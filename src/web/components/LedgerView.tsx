@@ -2,17 +2,21 @@ import { useMemo, useState } from "react";
 import {
   AlertCircle,
   Check,
+  CheckCircle2,
   Compass,
   CreditCard,
   Download,
   Layers,
+  Link2,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   X,
 } from "lucide-react";
 import type {
   PortfolioSummary,
+  ProgramAccountLink,
   RewardCard,
   RewardTransaction,
   WorkspaceState,
@@ -22,11 +26,19 @@ import {
   formatPoints,
   previewSingleTransaction,
 } from "../../shared/engine.ts";
-import { STACK_RATE_OPTIONS, type CardPreset } from "../../shared/presets.ts";
+import {
+  STACK_RATE_OPTIONS,
+  type CardPreset,
+  type ProgramPreset,
+} from "../../shared/presets.ts";
 import type { UiStrings } from "../../shared/i18n.ts";
 import { BrandMark } from "./BrandMark.tsx";
-import { CreditCardGraphic } from "./CardVisual.tsx";
+import { BrandEmblemBadge, CreditCardGraphic } from "./CardVisual.tsx";
 import { PageLink } from "./DetailViews.tsx";
+import {
+  formatRelativeSyncTime,
+  type SyncTargetProgram,
+} from "./ProgramSyncModal.tsx";
 
 interface LedgerViewProps {
   workspace: WorkspaceState;
@@ -35,7 +47,10 @@ interface LedgerViewProps {
   countryName: string;
   countryPrefix: string;
   catalogCards: CardPreset[];
+  catalogPrograms: ProgramPreset[];
+  programLinks: ProgramAccountLink[];
   strings: UiStrings;
+  onOpenProgramSync: (target: SyncTargetProgram) => void;
   onAddTransaction: (tx: Omit<RewardTransaction, "id" | "createdAt">) => Promise<void>;
   onDeleteTransaction: (id: string) => Promise<void>;
   onClearTransactions: () => Promise<void>;
@@ -49,7 +64,10 @@ export function LedgerView({
   countryName,
   countryPrefix,
   catalogCards,
+  catalogPrograms,
+  programLinks,
   strings,
+  onOpenProgramSync,
   onAddTransaction,
   onDeleteTransaction,
   onClearTransactions,
@@ -313,13 +331,48 @@ export function LedgerView({
               <Compass className="w-4 h-4" strokeWidth={1.7} />
               {strings.whichCardBtn}
             </PageLink>
+            <button
+              type="button"
+              onClick={() => {
+                const firstProg = workspace.programs[0];
+                if (!firstProg) {
+                  onNavigateHref(`${countryPrefix}/cards`);
+                  return;
+                }
+                const pm = summary.programMetricsMap[firstProg.id];
+                const preset = catalogPrograms.find(
+                  (p) =>
+                    p.shortName.toLowerCase() === firstProg.shortName.toLowerCase() ||
+                    p.name.toLowerCase() === firstProg.name.toLowerCase()
+                );
+                onOpenProgramSync({
+                  programId: firstProg.id,
+                  presetId: preset?.presetId,
+                  name: firstProg.name,
+                  shortName: firstProg.shortName,
+                  programType: firstProg.programType,
+                  unitName: firstProg.unitName,
+                  currentTrackedEarned: pm
+                    ? Math.max(0, pm.totalCurrentBalance - pm.startingBalance)
+                    : 0,
+                  currentTotalBalance: pm?.totalCurrentBalance ?? firstProg.startingBalance,
+                  brandPrimary: preset?.brandPrimary,
+                  brandSecondary: preset?.brandSecondary,
+                  brandCode: preset?.brandCode,
+                });
+              }}
+              className="mp-btn-secondary text-xs cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#1B6B5A]" strokeWidth={1.8} />
+              Sync Points
+            </button>
             <PageLink
               href={`${countryPrefix}/cards`}
               onNavigateHref={onNavigateHref}
               className="mp-btn-secondary text-xs"
             >
-              <CreditCard className="w-3.5 h-3.5 text-[#1B6B5A]" strokeWidth={1.7} />
-              Browse All {catalogCards.length} Cards
+              <CreditCard className="w-3.5 h-3.5 text-[#C85A32]" strokeWidth={1.7} />
+              All {catalogCards.length} Cards
             </PageLink>
           </div>
         </div>
@@ -455,11 +508,119 @@ export function LedgerView({
               Explore {catalogCards.length}+ Global Cards
             </p>
             <p className="text-[11px] text-[#5C5850]">
-              Singapore yuu, AU Everyday Rewards, Qantas, Chase, Amex &amp; more →
+              Credit, Debit &amp; Loyalty · PAssion POSB yuu, DBS, Qantas, Chase &amp; more →
             </p>
           </PageLink>
         </div>
       </section>
+
+      {/* Linked Loyalty Status & Point Sync Strip */}
+      {workspace.programs.length > 0 && (
+        <section className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="mp-kicker text-[#1B6B5A] flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5" />
+                Company Point Status &amp; Account Sync
+              </p>
+              <h2 className="font-editorial text-xl text-[#171614] mt-0.5">
+                Sync your live balances from yuu, KrisFlyer &amp; rewards portals
+              </h2>
+            </div>
+            <PageLink
+              href={`${countryPrefix}/cards`}
+              onNavigateHref={onNavigateHref}
+              className="text-xs font-medium text-[#1B6B5A] hover:underline underline-offset-4"
+            >
+              Link More Brands →
+            </PageLink>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {workspace.programs.slice(0, 6).map((prog) => {
+              const pm = summary.programMetricsMap[prog.id];
+              const preset = catalogPrograms.find(
+                (p) =>
+                  p.shortName.toLowerCase() === prog.shortName.toLowerCase() ||
+                  p.name.toLowerCase() === prog.name.toLowerCase()
+              );
+              const link =
+                programLinks.find(
+                  (l) =>
+                    l.programId === prog.id ||
+                    (preset && l.programId === preset.presetId) ||
+                    l.programName.toLowerCase() === prog.name.toLowerCase()
+                ) ?? null;
+              const trackedEarned = pm
+                ? Math.max(0, pm.totalCurrentBalance - pm.startingBalance)
+                : 0;
+
+              return (
+                <div
+                  key={prog.id}
+                  className="p-3.5 bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] flex items-center justify-between gap-3"
+                >
+                  <PageLink
+                    href={`${countryPrefix}/brand/${encodeURIComponent(prog.id)}`}
+                    onNavigateHref={onNavigateHref}
+                    className="flex items-center gap-3 min-w-0 flex-1"
+                  >
+                    <BrandEmblemBadge
+                      name={prog.name}
+                      shortName={prog.shortName}
+                      programType={prog.programType}
+                      brandPrimary={preset?.brandPrimary}
+                      brandSecondary={preset?.brandSecondary}
+                      brandCode={preset?.brandCode}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#171614] truncate">
+                        {prog.shortName}
+                      </p>
+                      <p className="font-mono text-xs text-[#1B6B5A] font-semibold">
+                        {formatPoints(pm?.totalCurrentBalance ?? prog.startingBalance)}{" "}
+                        {prog.unitName}
+                      </p>
+                      {link ? (
+                        <p className="text-[10px] text-[#5C5850] flex items-center gap-1 truncate">
+                          <CheckCircle2 className="w-3 h-3 text-[#1B6B5A] shrink-0" />
+                          {link.tierStatus} · {formatRelativeSyncTime(link.lastSyncedAt)}
+                        </p>
+                      ) : (
+                        <p className="text-[10px] text-[#8B867C]">Not synced yet</p>
+                      )}
+                    </div>
+                  </PageLink>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenProgramSync({
+                        programId: prog.id,
+                        presetId: preset?.presetId,
+                        name: prog.name,
+                        shortName: prog.shortName,
+                        programType: prog.programType,
+                        unitName: prog.unitName,
+                        currentTrackedEarned: trackedEarned,
+                        currentTotalBalance: pm?.totalCurrentBalance ?? prog.startingBalance,
+                        brandPrimary: preset?.brandPrimary,
+                        brandSecondary: preset?.brandSecondary,
+                        brandCode: preset?.brandCode,
+                      })
+                    }
+                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-[4px] bg-[#FFFFFF] border border-[#D8D1C4] hover:border-[#1B6B5A] text-[#171614] hover:text-[#1B6B5A] transition cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    {link ? "Sync" : "Link"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Beginner-Friendly 3-Step Strip (Dismissible) */}
       {showGuideStrip && (

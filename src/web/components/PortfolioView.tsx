@@ -1,9 +1,24 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, Plus, Search, Sliders, Trash2, X } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  CreditCard,
+  Link2,
+  Plus,
+  RefreshCw,
+  Search,
+  Sliders,
+  Trash2,
+  Wallet,
+  X,
+} from "lucide-react";
 import type {
   CardCategory,
+  CardProductType,
   LoyaltyProgram,
   PortfolioSummary,
+  ProgramAccountLink,
   ProgramType,
   RewardCard,
   RoundingMode,
@@ -15,12 +30,21 @@ import {
   formatMoney,
   formatPoints,
 } from "../../shared/engine.ts";
-import type { CardPreset, ProgramPreset } from "../../shared/presets.ts";
+import {
+  getCardProductType,
+  type CardPreset,
+  type ProgramPreset,
+} from "../../shared/presets.ts";
 import { COUNTRY_LIST, type CountryCode } from "../../shared/countries.ts";
 import { submitCardRequest } from "../lib/api.ts";
 import { FEATURED_BANK_LOGOS } from "../lib/brandLogos.ts";
 import { BrandEmblemBadge, CreditCardGraphic } from "./CardVisual.tsx";
 import { PageLink } from "./DetailViews.tsx";
+import {
+  formatRelativeSyncTime,
+  getExpiryWarning,
+  type SyncTargetProgram,
+} from "./ProgramSyncModal.tsx";
 
 interface PortfolioViewProps {
   workspace: WorkspaceState;
@@ -30,6 +54,8 @@ interface PortfolioViewProps {
   countryPrefix: string;
   catalogCards: CardPreset[];
   catalogPrograms: ProgramPreset[];
+  programLinks: ProgramAccountLink[];
+  onOpenProgramSync: (target: SyncTargetProgram) => void;
   onNavigateHref: (href: string) => void;
   onAddProgram: (p: Omit<LoyaltyProgram, "id" | "createdAt">) => Promise<LoyaltyProgram>;
   onUpdateProgram: (
@@ -48,6 +74,12 @@ const PROGRAM_TYPE_LABELS: Record<ProgramType, string> = {
   travel: "Everyday & Travel",
 };
 
+const CARD_PRODUCT_LABELS: Record<CardProductType, string> = {
+  credit: "Credit",
+  debit: "Debit",
+  loyalty: "Loyalty",
+};
+
 export function PortfolioView({
   workspace,
   summary,
@@ -56,6 +88,8 @@ export function PortfolioView({
   countryPrefix,
   catalogCards,
   catalogPrograms,
+  programLinks,
+  onOpenProgramSync,
   onNavigateHref,
   onAddProgram,
   onAddCard,
@@ -63,6 +97,7 @@ export function PortfolioView({
   // Show ALL global cards right on the page (local country sorted first!)
   const [regionFilter, setRegionFilter] = useState<string>("All");
   const [bankFilter, setBankFilter] = useState<string>("all");
+  const [cardTypeFilter, setCardTypeFilter] = useState<"all" | CardProductType>("all");
   const [cardSearch, setCardSearch] = useState("");
   const [brandTypeFilter, setBrandTypeFilter] = useState<string>("all");
   const [busyPresetId, setBusyPresetId] = useState<string | null>(null);
@@ -89,6 +124,7 @@ export function PortfolioView({
   // Custom Card Form
   const [cName, setCName] = useState("");
   const [cIssuer, setCIssuer] = useState("");
+  const [cCardCategory, setCCardCategory] = useState<CardProductType>("credit");
   const [cProgramId, setCProgramId] = useState(workspace.programs[0]?.id ?? "");
   const [cCurrency, setCCurrency] = useState(homeCurrency);
   const [cBlockSize, setCBlockSize] = useState("1");
@@ -178,6 +214,7 @@ export function PortfolioView({
         stackTransferNote: preset.stackTransferNote,
         categories: preset.categories,
         accentTone: preset.accentTone,
+        cardCategory: getCardProductType(preset),
       });
     } finally {
       setBusyPresetId(null);
@@ -234,6 +271,7 @@ export function PortfolioView({
       stackTransferNote: "",
       categories: cCategories.filter((cat) => cat.label.trim().length > 0),
       accentTone: "forest",
+      cardCategory: cCardCategory,
     });
 
     setCName("");
@@ -286,13 +324,17 @@ export function PortfolioView({
           const hay = `${c.issuer} ${c.name} ${c.defaultProgramPresetId}`.toLowerCase();
           if (!hay.includes(bankFilter)) return false;
         }
+        if (cardTypeFilter !== "all" && getCardProductType(c) !== cardTypeFilter) {
+          return false;
+        }
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
           c.issuer.toLowerCase().includes(q) ||
           c.region.toLowerCase().includes(q) ||
           c.tagline.toLowerCase().includes(q) ||
-          c.defaultProgramPresetId.toLowerCase().includes(q)
+          c.defaultProgramPresetId.toLowerCase().includes(q) ||
+          getCardProductType(c).includes(q)
         );
       })
       .sort((a, b) => {
@@ -300,7 +342,155 @@ export function PortfolioView({
         const bLocal = b.countryCode === countryCode ? 0 : 1;
         return aLocal - bLocal;
       });
-  }, [catalogCards, regionFilter, bankFilter, cardSearch, countryCode]);
+  }, [catalogCards, regionFilter, bankFilter, cardTypeFilter, cardSearch, countryCode]);
+
+  const cardTypeCounts = useMemo(() => {
+    let credit = 0;
+    let debit = 0;
+    let loyalty = 0;
+    for (const c of catalogCards) {
+      const t = getCardProductType(c);
+      if (t === "debit") debit++;
+      else if (t === "loyalty") loyalty++;
+      else credit++;
+    }
+    return { all: catalogCards.length, credit, debit, loyalty };
+  }, [catalogCards]);
+
+  const creditCardsList = useMemo(
+    () => displayedGlobalCards.filter((c) => getCardProductType(c) === "credit"),
+    [displayedGlobalCards]
+  );
+  const debitCardsList = useMemo(
+    () => displayedGlobalCards.filter((c) => getCardProductType(c) === "debit"),
+    [displayedGlobalCards]
+  );
+  const loyaltyCardsList = useMemo(
+    () => displayedGlobalCards.filter((c) => getCardProductType(c) === "loyalty"),
+    [displayedGlobalCards]
+  );
+
+  function findLinkForBrand(brand: ProgramPreset, owned?: LoyaltyProgram): ProgramAccountLink | null {
+    return (
+      programLinks.find(
+        (l) =>
+          (owned && l.programId === owned.id) ||
+          l.programId === brand.presetId ||
+          l.programName.toLowerCase() === brand.name.toLowerCase()
+      ) ?? null
+    );
+  }
+
+  function renderPresetCardTile(preset: CardPreset) {
+    const prog = catalogPrograms.find(
+      (p) => p.presetId === preset.defaultProgramPresetId
+    );
+    const alreadyInWallet = workspace.cards.some(
+      (c) => c.name.toLowerCase() === preset.name.toLowerCase()
+    );
+    const maxRate = Math.max(
+      ...preset.categories.map((c) => c.rate + (c.deferredRate || 0)),
+      0
+    );
+    const productType = getCardProductType(preset);
+
+    return (
+      <article
+        key={preset.presetId}
+        className="group bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#C85A32] rounded-[6px] p-5 flex flex-col justify-between gap-4 transition shadow-[0_4px_18px_rgba(23,22,20,0.03)]"
+      >
+        <div className="space-y-4">
+          <PageLink
+            href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
+            onNavigateHref={onNavigateHref}
+            className="block transition-transform duration-300 group-hover:-translate-y-0.5"
+          >
+            <CreditCardGraphic
+              presetId={preset.presetId}
+              name={preset.name}
+              issuer={preset.issuer}
+              programShort={prog?.shortName}
+              currency={preset.currency}
+              topRateLabel={`Up to ${maxRate.toFixed(maxRate < 1 ? 2 : 1)}×`}
+              visualStyle={preset.visualStyle}
+              network={preset.network}
+              cardTier={preset.cardTier}
+            />
+          </PageLink>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.12em] text-[#8B867C]">
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                <span
+                  className={`px-1.5 py-0.5 rounded-[3px] font-semibold tracking-[0.1em] ${
+                    productType === "debit"
+                      ? "bg-[#EAF3FA] text-[#1D5488] border border-[#C6DDF2]"
+                      : productType === "loyalty"
+                        ? "bg-[#FFF3E6] text-[#B85414] border border-[#F2D3B3]"
+                        : "bg-[#F4F0E8] text-[#5C5850] border border-[#E5DFD3]"
+                  }`}
+                >
+                  {CARD_PRODUCT_LABELS[productType]}
+                </span>
+                <span className="truncate">
+                  {preset.region} · {preset.currency}
+                </span>
+              </span>
+              <span className="shrink-0 font-mono font-semibold text-[#1B6B5A] bg-[#F2F8F5] border border-[#D4E7DF] px-1.5 py-0.5 rounded-[3px] normal-case tracking-normal">
+                Up to {maxRate.toFixed(maxRate < 1 ? 2 : 1)}×
+              </span>
+            </div>
+            <PageLink
+              href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
+              onNavigateHref={onNavigateHref}
+              className="font-editorial text-xl text-[#171614] hover:text-[#C85A32] block leading-snug transition"
+            >
+              {preset.name}
+            </PageLink>
+            <p className="text-xs text-[#5C5850] leading-relaxed">
+              {preset.tagline}
+            </p>
+          </div>
+        </div>
+
+        <div className="pt-3.5 border-t border-[#F1ECE3] flex items-center justify-between gap-2">
+          <PageLink
+            href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
+            onNavigateHref={onNavigateHref}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#171614] hover:text-[#C85A32] transition"
+          >
+            View Card Details
+            <ArrowRight className="w-3.5 h-3.5" />
+          </PageLink>
+
+          <button
+            type="button"
+            disabled={busyPresetId === preset.presetId}
+            onClick={() => void handleQuickAddPresetCard(preset)}
+            className={
+              alreadyInWallet
+                ? "inline-flex items-center gap-1 text-xs font-medium text-[#1B6B5A] bg-[#E8F4F0] border border-[#BDE0D4] px-3 py-1.5 rounded-[3px] cursor-pointer"
+                : "mp-btn-primary text-xs py-1.5 px-3"
+            }
+          >
+            {busyPresetId === preset.presetId ? (
+              "Adding..."
+            ) : alreadyInWallet ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                In Wallet
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5" />
+                Add Card
+              </>
+            )}
+          </button>
+        </div>
+      </article>
+    );
+  }
 
   const displayedBrands = useMemo(() => {
     return catalogPrograms.filter(
@@ -448,6 +638,39 @@ export function PortfolioView({
           </div>
         </div>
 
+        {/* Card Product Type Switcher: Separate Credit, Debit & Loyalty Cards */}
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "all", label: "All Card Types", count: cardTypeCounts.all },
+              { id: "credit", label: "Credit Cards", count: cardTypeCounts.credit },
+              { id: "debit", label: "Debit Cards", count: cardTypeCounts.debit },
+              { id: "loyalty", label: "Loyalty & Membership Cards", count: cardTypeCounts.loyalty },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCardTypeFilter(tab.id)}
+              className={`px-3.5 py-2 text-xs font-medium rounded-[5px] border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                cardTypeFilter === tab.id
+                  ? tab.id === "debit"
+                    ? "bg-[#1D5488] text-white border-[#1D5488]"
+                    : "bg-[#C85A32] text-white border-[#C85A32]"
+                  : "bg-[#FFFFFF] text-[#171614] border-[#DDD6C8] hover:border-[#171614]"
+              }`}
+            >
+              {tab.id === "debit" ? (
+                <Wallet className="w-3.5 h-3.5" />
+              ) : (
+                <CreditCard className="w-3.5 h-3.5" />
+              )}
+              <span>{tab.label}</span>
+              <span className="font-mono text-[10px] opacity-80">({tab.count})</span>
+            </button>
+          ))}
+        </div>
+
         {/* Region Filter Strip */}
         <div className="flex flex-wrap gap-2">
           {availableRegions.map((reg) => (
@@ -566,115 +789,105 @@ export function PortfolioView({
           </form>
         )}
 
-        {/* Full Visual Grid of EVERY Card */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {displayedGlobalCards.map((preset) => {
-            const prog = catalogPrograms.find(
-              (p) => p.presetId === preset.defaultProgramPresetId
-            );
-            const alreadyInWallet = workspace.cards.some(
-              (c) => c.name.toLowerCase() === preset.name.toLowerCase()
-            );
-            const maxRate = Math.max(
-              ...preset.categories.map((c) => c.rate + (c.deferredRate || 0)),
-              0
-            );
-
-            return (
-              <article
-                key={preset.presetId}
-                className="group bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#C85A32] rounded-[6px] p-5 flex flex-col justify-between gap-4 transition shadow-[0_4px_18px_rgba(23,22,20,0.03)]"
-              >
-                <div className="space-y-4">
-                  <PageLink
-                    href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
-                    onNavigateHref={onNavigateHref}
-                    className="block transition-transform duration-300 group-hover:-translate-y-0.5"
-                  >
-                    <CreditCardGraphic
-                      presetId={preset.presetId}
-                      name={preset.name}
-                      issuer={preset.issuer}
-                      programShort={prog?.shortName}
-                      currency={preset.currency}
-                      topRateLabel={`Up to ${maxRate.toFixed(maxRate < 1 ? 2 : 1)}×`}
-                      visualStyle={preset.visualStyle}
-                      network={preset.network}
-                      cardTier={preset.cardTier}
-                    />
-                  </PageLink>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-[#8B867C]">
-                      <span>{preset.region} · {preset.currency}</span>
-                      <span className="font-mono font-semibold text-[#1B6B5A] bg-[#F2F8F5] border border-[#D4E7DF] px-1.5 py-0.5 rounded-[3px] normal-case tracking-normal">
-                        Up to {maxRate.toFixed(maxRate < 1 ? 2 : 1)}×
-                      </span>
-                    </div>
-                    <PageLink
-                      href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
-                      onNavigateHref={onNavigateHref}
-                      className="font-editorial text-xl text-[#171614] hover:text-[#C85A32] block leading-snug transition"
-                    >
-                      {preset.name}
-                    </PageLink>
-                    <p className="text-xs text-[#5C5850] leading-relaxed">
-                      {preset.tagline}
-                    </p>
+        {/* SEPARATE DEDICATED SECTIONS: Credit Cards, Debit Cards & Loyalty Cards */}
+        {displayedGlobalCards.length === 0 ? (
+          <div className="p-10 text-center bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] space-y-2">
+            <p className="font-editorial text-xl text-[#171614]">
+              No cards match this filter combination
+            </p>
+            <p className="text-xs text-[#5C5850]">
+              Try resetting your brand, region, or card type filter — or build a custom card rule above.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-12">
+            {/* 2A. CREDIT CARDS SECTION */}
+            {creditCardsList.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#E5DFD3]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#C85A32]" />
+                    <h3 className="font-editorial text-2xl text-[#171614]">
+                      Credit Cards
+                    </h3>
+                    <span className="font-mono text-xs px-2 py-0.5 rounded-[4px] bg-[#FAF7F2] border border-[#E5DFD3] text-[#5C5850]">
+                      {creditCardsList.length}
+                    </span>
                   </div>
+                  <p className="text-xs text-[#8B867C]">
+                    Airline miles, flexible bank points, hotel co-brands &amp; cashback credit cards
+                  </p>
                 </div>
-
-                <div className="pt-3.5 border-t border-[#F1ECE3] flex items-center justify-between gap-2">
-                  <PageLink
-                    href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
-                    onNavigateHref={onNavigateHref}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#171614] hover:text-[#C85A32] transition"
-                  >
-                    View Card Details
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </PageLink>
-
-                  <button
-                    type="button"
-                    disabled={busyPresetId === preset.presetId}
-                    onClick={() => void handleQuickAddPresetCard(preset)}
-                    className={
-                      alreadyInWallet
-                        ? "inline-flex items-center gap-1 text-xs font-medium text-[#1B6B5A] bg-[#E8F4F0] border border-[#BDE0D4] px-3 py-1.5 rounded-[3px] cursor-pointer"
-                        : "mp-btn-primary text-xs py-1.5 px-3"
-                    }
-                  >
-                    {busyPresetId === preset.presetId ? (
-                      "Adding..."
-                    ) : alreadyInWallet ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        In Wallet
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3.5 h-3.5" />
-                        Add Card
-                      </>
-                    )}
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {creditCardsList.map((preset) => renderPresetCardTile(preset))}
                 </div>
-              </article>
-            );
-          })}
-        </div>
+              </div>
+            )}
+
+            {/* 2B. DEBIT CARDS SECTION */}
+            {debitCardsList.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#D2E2F0]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#1D5488]" />
+                    <h3 className="font-editorial text-2xl text-[#171614]">
+                      Debit Cards
+                    </h3>
+                    <span className="font-mono text-xs px-2 py-0.5 rounded-[4px] bg-[#EAF3FA] border border-[#C6DDF2] text-[#1D5488]">
+                      {debitCardsList.length}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5C5850]">
+                    PAssion POSB yuu, DBS UnionPay, SAFRA DBS Debit, KrisFlyer UOB Debit, multi-currency &amp; global rewards debit cards
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {debitCardsList.map((preset) => renderPresetCardTile(preset))}
+                </div>
+              </div>
+            )}
+
+            {/* 2C. LOYALTY & MEMBERSHIP CARDS SECTION */}
+            {loyaltyCardsList.length > 0 && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2.5 border-b border-[#F0D9C2]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#D96818]" />
+                    <h3 className="font-editorial text-2xl text-[#171614]">
+                      Loyalty &amp; Membership Cards
+                    </h3>
+                    <span className="font-mono text-xs px-2 py-0.5 rounded-[4px] bg-[#FFF3E6] border border-[#F2D3B3] text-[#B85414]">
+                      {loyaltyCardsList.length}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5C5850]">
+                    Everyday supermarket, coalition &amp; retail scan cards that convert into airline points
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {loyaltyCardsList.map((preset) => renderPresetCardTile(preset))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
-      {/* SECTION 03: ALL GLOBAL REWARDS BRANDS & AIRLINE / RETAIL PROGRAMS */}
+      {/* SECTION 03: LINKED LOYALTY ACCOUNTS & GLOBAL REWARDS BRANDS */}
       <section className="space-y-6 pt-6 border-t border-[#E5DFD3]">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="mp-kicker text-[#1B6B5A]">
-              Section 03 · Loyalty Brands &amp; Ecosystems ({displayedBrands.length})
+              Section 03 · Loyalty Account Linking &amp; Point Status Sync ({displayedBrands.length})
             </p>
             <h2 className="font-editorial text-3xl text-[#171614] mt-0.5">
-              Airlines, banks, hotels &amp; everyday rewards brands
+              Link &amp; sync your point status with every rewards brand
             </h2>
+            <p className="text-xs text-[#5C5850] mt-1 max-w-2xl">
+              Connect your live points balance, elite status tier, and expiry dates for yuu
+              Rewards, KrisFlyer, POSB Daily$, SAFRA, Takashimaya, Qantas, Everyday Rewards,
+              and more — with zero passwords required.
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
@@ -682,7 +895,7 @@ export function PortfolioView({
               { id: "all", label: "All Brands" },
               { id: "airline", label: "Airlines" },
               { id: "bank", label: "Banks" },
-              { id: "travel", label: "Everyday (yuu, ER, Flybuys)" },
+              { id: "travel", label: "Everyday (yuu, ER, Takashimaya)" },
               { id: "hotel", label: "Hotels" },
             ].map((f) => (
               <button
@@ -701,53 +914,138 @@ export function PortfolioView({
           </div>
         </div>
 
+        {/* Linked Sync Summary Banner */}
+        <div className="bg-[#F4F8F5] border border-[#D4E7DF] rounded-[6px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-[#1E473B]">
+            <Link2 className="w-4 h-4 text-[#1B6B5A] shrink-0" />
+            <span>
+              <strong>{programLinks.length}</strong> loyalty{" "}
+              {programLinks.length === 1 ? "account" : "accounts"} linked &amp; synced
+              {programLinks.length > 0
+                ? " — balances reconcile automatically with your card spend ledger."
+                : " — tap Link & Sync on yuu, KrisFlyer, Qantas, or any brand below to sync your live points status."}
+            </span>
+          </div>
+          <span className="text-[11px] font-mono text-[#1B6B5A]">
+            Quick Sync · AI Statement Paste · Expiry Alerts
+          </span>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {displayedBrands.map((brand) => {
             const owned = workspace.programs.find(
-              (p) => p.shortName.toLowerCase() === brand.shortName.toLowerCase()
+              (p) =>
+                p.shortName.toLowerCase() === brand.shortName.toLowerCase() ||
+                p.name.toLowerCase() === brand.name.toLowerCase()
             );
             const pm = owned ? summary.programMetricsMap[owned.id] : undefined;
             const targetSlug = owned ? owned.id : brand.presetId;
+            const link = findLinkForBrand(brand, owned);
+            const expiry = link ? getExpiryWarning(link.pointsExpiryDate) : null;
+            const trackedEarned = pm ? Math.max(0, pm.totalCurrentBalance - pm.startingBalance) : 0;
 
             return (
-              <PageLink
+              <div
                 key={brand.presetId}
-                href={`${countryPrefix}/brand/${encodeURIComponent(targetSlug)}`}
-                onNavigateHref={onNavigateHref}
-                className="group bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#C85A32] rounded-[6px] p-5 flex items-start gap-4 transition"
+                className="group bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#C85A32] rounded-[6px] p-5 flex flex-col justify-between gap-4 transition"
               >
-                <BrandEmblemBadge
-                  name={brand.name}
-                  shortName={brand.shortName}
-                  programType={brand.programType}
-                  brandPrimary={brand.brandPrimary}
-                  brandSecondary={brand.brandSecondary}
-                  brandCode={brand.brandCode}
-                  size="md"
-                />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#8B867C]">
-                      {PROGRAM_TYPE_LABELS[brand.programType]}
-                    </span>
-                    <span className="font-mono text-[11px] text-[#5C5850]">
-                      ~{brand.valuationCpp.toFixed(2)}¢/{brand.unitName.slice(0, -1)}
-                    </span>
+                <PageLink
+                  href={`${countryPrefix}/brand/${encodeURIComponent(targetSlug)}`}
+                  onNavigateHref={onNavigateHref}
+                  className="flex items-start gap-4"
+                >
+                  <BrandEmblemBadge
+                    name={brand.name}
+                    shortName={brand.shortName}
+                    programType={brand.programType}
+                    brandPrimary={brand.brandPrimary}
+                    brandSecondary={brand.brandSecondary}
+                    brandCode={brand.brandCode}
+                    size="md"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase tracking-[0.12em] text-[#8B867C]">
+                        {PROGRAM_TYPE_LABELS[brand.programType]}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#5C5850]">
+                        ~{brand.valuationCpp.toFixed(2)}¢/{brand.unitName.slice(0, -1)}
+                      </span>
+                    </div>
+                    <h3 className="font-editorial text-lg text-[#171614] group-hover:text-[#C85A32] leading-snug truncate transition">
+                      {brand.name}
+                    </h3>
+                    {link ? (
+                      <div className="space-y-0.5 pt-0.5">
+                        <p className="font-mono text-xs text-[#1B6B5A] font-semibold flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          {formatPoints(pm ? pm.totalCurrentBalance : link.syncedBalance)}{" "}
+                          {brand.unitName} · {link.tierStatus}
+                        </p>
+                        <p className="text-[10px] text-[#8B867C]">
+                          Synced {formatRelativeSyncTime(link.lastSyncedAt)}
+                          {expiry ? ` · ${expiry.label}` : ""}
+                        </p>
+                      </div>
+                    ) : owned && pm ? (
+                      <p className="font-mono text-xs text-[#1B6B5A] font-semibold">
+                        {formatPoints(pm.totalCurrentBalance)} {owned.unitName} in wallet
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[#66625B] line-clamp-1">
+                        {brand.transferPartners.slice(0, 3).join(" · ")}
+                      </p>
+                    )}
                   </div>
-                  <h3 className="font-editorial text-lg text-[#171614] group-hover:text-[#C85A32] leading-snug truncate transition">
-                    {brand.name}
-                  </h3>
-                  {owned && pm ? (
-                    <p className="font-mono text-xs text-[#1B6B5A] font-semibold">
-                      {formatPoints(pm.totalCurrentBalance)} {owned.unitName} in wallet
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-[#66625B] line-clamp-1">
-                      {brand.transferPartners.slice(0, 3).join(" · ")}
-                    </p>
-                  )}
+                </PageLink>
+
+                <div className="pt-3 border-t border-[#F1ECE3] flex items-center justify-between gap-2">
+                  <PageLink
+                    href={`${countryPrefix}/brand/${encodeURIComponent(targetSlug)}`}
+                    onNavigateHref={onNavigateHref}
+                    className="text-xs font-medium text-[#5C5850] hover:text-[#171614] transition"
+                  >
+                    Details &amp; Cards →
+                  </PageLink>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenProgramSync({
+                        programId: owned ? owned.id : brand.presetId,
+                        presetId: brand.presetId,
+                        name: owned ? owned.name : brand.name,
+                        shortName: owned ? owned.shortName : brand.shortName,
+                        programType: brand.programType,
+                        unitName: brand.unitName,
+                        currentTrackedEarned: trackedEarned,
+                        currentTotalBalance: pm
+                          ? pm.totalCurrentBalance
+                          : link?.syncedBalance ?? 0,
+                        brandPrimary: brand.brandPrimary,
+                        brandSecondary: brand.brandSecondary,
+                        brandCode: brand.brandCode,
+                      })
+                    }
+                    className={
+                      link
+                        ? "inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-[4px] bg-[#E8F4F0] text-[#1B6B5A] border border-[#BDE0D4] hover:border-[#1B6B5A] transition cursor-pointer"
+                        : "inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-[4px] bg-[#FAF7F2] text-[#171614] border border-[#DDD6C8] hover:border-[#C85A32] hover:text-[#C85A32] transition cursor-pointer"
+                    }
+                  >
+                    {link ? (
+                      <>
+                        <RefreshCw className="w-3 h-3" />
+                        Sync Now
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="w-3 h-3" />
+                        Link &amp; Sync
+                      </>
+                    )}
+                  </button>
                 </div>
-              </PageLink>
+              </div>
             );
           })}
         </div>
@@ -896,13 +1194,13 @@ export function PortfolioView({
             </div>
 
             <form onSubmit={handleCreateCustomCard} className="p-7 space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="mp-label">Card Name</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Maybank Horizon Visa Signature"
+                    placeholder="e.g. PAssion POSB Debit"
                     value={cName}
                     onChange={(e) => setCName(e.target.value)}
                     className="mp-input"
@@ -913,11 +1211,23 @@ export function PortfolioView({
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Maybank, Woolworths, ANZ"
+                    placeholder="e.g. POSB, DBS, ANZ"
                     value={cIssuer}
                     onChange={(e) => setCIssuer(e.target.value)}
                     className="mp-input"
                   />
+                </div>
+                <div>
+                  <label className="mp-label">Card Type</label>
+                  <select
+                    value={cCardCategory}
+                    onChange={(e) => setCCardCategory(e.target.value as CardProductType)}
+                    className="mp-input"
+                  >
+                    <option value="credit">Credit Card</option>
+                    <option value="debit">Debit Card</option>
+                    <option value="loyalty">Loyalty / Membership Card</option>
+                  </select>
                 </div>
               </div>
 

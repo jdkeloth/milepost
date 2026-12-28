@@ -64,6 +64,9 @@ export const OFFICIAL_BRAND_FILES: Record<string, { label: string; src: string }
   accor: { label: "Accor", src: "/brands/accor.svg" },
   visa: { label: "Visa", src: "/brands/visa.svg" },
   mastercard: { label: "Mastercard", src: "/brands/mastercard.svg" },
+  unionpay: { label: "UnionPay", src: "/brands/unionpay.svg" },
+  takashimaya: { label: "Takashimaya", src: "/brands/takashimaya.svg" },
+  safra: { label: "SAFRA", src: "/brands/safra-color.png" },
 };
 
 /**
@@ -79,6 +82,9 @@ export const FEATURED_BANK_LOGOS: BrandLogoMeta[] = [
   { slug: "hsbc", label: "HSBC", src: "/brands/hsbc.svg", filterKey: "hsbc" },
   { slug: "sc", label: "Standard Chartered", src: "/brands/sc.svg", filterKey: "standard chartered" },
   { slug: "yuu", label: "yuu", src: "/brands/yuu.png", filterKey: "yuu" },
+  { slug: "safra", label: "SAFRA", src: "/brands/safra-color.png", filterKey: "safra" },
+  { slug: "takashimaya", label: "Takashimaya", src: "/brands/takashimaya.svg", filterKey: "takashimaya" },
+  { slug: "unionpay", label: "UnionPay", src: "/brands/unionpay.svg", filterKey: "unionpay" },
   { slug: "woolworths", label: "Woolworths", src: "/brands/woolworths.svg", filterKey: "woolworths" },
   { slug: "coles", label: "Coles", src: "/brands/coles.svg", filterKey: "coles" },
   { slug: "flybuys", label: "Flybuys", src: "/brands/flybuys.svg", filterKey: "flybuys" },
@@ -153,6 +159,9 @@ export function resolveCardBrandLogos(
 
   // Co-brand Partner Logo (Airline / Retail / Hotel)
   if (full.includes("yuu")) push("yuu");
+  else if (full.includes("takashimaya")) push("takashimaya");
+  else if (full.includes("safra")) push("safra");
+  else if (full.includes("unionpay")) push("unionpay");
   else if (full.includes("everyday rewards")) push("everyday-rewards");
   else if (full.includes("flybuys")) push("flybuys");
   else if (full.includes("krisflyer") || full.includes("singapore airlines")) push("singapore-airlines");
@@ -186,6 +195,9 @@ export function resolveProgramBrandLogo(
 ): { label: string; src: string } | null {
   const s = `${name} ${shortName}`.toLowerCase();
   if (s.includes("posb")) return OFFICIAL_BRAND_FILES["posb"];
+  if (s.includes("takashimaya")) return OFFICIAL_BRAND_FILES["takashimaya"];
+  if (s.includes("safra")) return OFFICIAL_BRAND_FILES["safra"];
+  if (s.includes("unionpay")) return OFFICIAL_BRAND_FILES["unionpay"];
   if (s.includes("dbs")) return OFFICIAL_BRAND_FILES["dbs"];
   if (s.includes("uob")) return OFFICIAL_BRAND_FILES["uob"];
   if (s.includes("ocbc")) return OFFICIAL_BRAND_FILES["ocbc"];
@@ -231,5 +243,6 @@ export function resolveNetworkLogo(network: CardNetwork): { label: string; src: 
   if (network === "mastercard") return OFFICIAL_BRAND_FILES["mastercard"];
   if (network === "amex") return OFFICIAL_BRAND_FILES["amex"];
   if (network === "jcb") return OFFICIAL_BRAND_FILES["jcb"];
+  if (network === "unionpay") return OFFICIAL_BRAND_FILES["unionpay"];
   return null;
 }

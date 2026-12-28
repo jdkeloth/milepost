@@ -4,6 +4,35 @@ export type RoundingMode = "floor" | "round" | "exact";
 export type UnlockPeriod = "annual" | "monthly" | "welcome";
 export type UnlockBonusType = "deferred_rate" | "lump_sum";
 export type AccentTone = "forest" | "ochre" | "slate" | "terracotta" | "ink";
+export type CardProductType = "credit" | "debit" | "loyalty";
+export type ProgramSyncMethod = "manual" | "ai_statement" | "webhook" | "portal";
+export type ProgramSyncStatus = "linked" | "synced" | "needs_refresh";
+
+export interface ProgramSyncHistoryEntry {
+  syncedAt: string;
+  balance: number;
+  delta: number;
+  method: ProgramSyncMethod;
+  note: string;
+}
+
+export interface ProgramAccountLink {
+  id: string;
+  programId: string;
+  programName: string;
+  memberIdMasked: string;
+  tierStatus: string;
+  syncedBalance: number;
+  pointsExpiryDate: string; // YYYY-MM-DD or ""
+  syncMethod: ProgramSyncMethod;
+  syncStatus: ProgramSyncStatus;
+  syncToken: string;
+  portalUrl: string;
+  lastSyncedAt: string;
+  syncHistory: ProgramSyncHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface UserProfile {
   id: string;
@@ -59,6 +88,7 @@ export interface RewardCard {
   stackTransferNote: string;
   categories: CardCategory[];
   accentTone: AccentTone;
+  cardCategory?: CardProductType;
   createdAt: string;
 }
 

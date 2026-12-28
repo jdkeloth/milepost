@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Cloud, CloudOff, Crown, Globe2, Languages } from "lucide-react";
 import type {
   LoyaltyProgram,
+  ProgramAccountLink,
+  ProgramSyncMethod,
   RedemptionGoal,
   RewardCard,
   RewardTransaction,
@@ -13,6 +15,7 @@ import {
   CARD_PRESETS,
   PROGRAM_PRESETS,
   createDemoWorkspace,
+  getCardProductType,
   type CardPreset,
   type ProgramPreset,
 } from "../shared/presets.ts";
@@ -30,16 +33,21 @@ import {
   DEFAULT_APP_SETTINGS,
   api,
   checkIsCreator,
+  deleteProgramLinkRemote,
   ensureUserProfile,
   fetchAppSettings,
   fetchMergedCatalog,
+  fetchProgramLinksRemote,
   loadGuestCurrency,
+  loadGuestProgramLinks,
   loadGuestWorkspace,
   loadOrSeedWorkspace,
   recordWebAppVisit,
   saveGuestCurrency,
+  saveGuestProgramLinks,
   saveGuestWorkspace,
   updateAppSettings,
+  upsertProgramLinkRemote,
   type GlobalAppSettings,
 } from "./lib/api.ts";
 import { supabase } from "./lib/supabase.ts";
@@ -63,6 +71,10 @@ import {
   GoalDetailPage,
   PageLink,
 } from "./components/DetailViews.tsx";
+import {
+  ProgramSyncModal,
+  type SyncTargetProgram,
+} from "./components/ProgramSyncModal.tsx";
 
 type AppRoute =
   | { page: "ledger" }
@@ -175,6 +187,10 @@ export function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState>(
     () => loadGuestWorkspace() ?? createDemoWorkspace(initialParsed.country ?? "sg")
   );
+  const [programLinks, setProgramLinks] = useState<ProgramAccountLink[]>(
+    () => loadGuestProgramLinks()
+  );
+  const [syncTarget, setSyncTarget] = useState<SyncTargetProgram | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -398,16 +414,18 @@ export function App() {
 
         if (sessionUser) {
           setSyncing(true);
-          const [profile, remote, creatorFlag] = await Promise.all([
+          const [profile, remote, creatorFlag, links] = await Promise.all([
             ensureUserProfile(sessionUser),
             loadOrSeedWorkspace(sessionUser),
             checkIsCreator(),
+            fetchProgramLinksRemote(),
           ]);
           if (!active) return;
           setUser(profile);
           setIsCreator(creatorFlag);
           setHomeCurrency(profile.homeCurrency);
           setWorkspace(remote);
+          setProgramLinks(links);
         }
       } catch (err) {
         console.error("Supabase hydration error:", err);
@@ -437,16 +455,18 @@ export function App() {
             if (!active) return;
             setSyncing(true);
             try {
-              const [profile, remote, creatorFlag] = await Promise.all([
+              const [profile, remote, creatorFlag, links] = await Promise.all([
                 ensureUserProfile(signedInUser),
                 loadOrSeedWorkspace(signedInUser),
                 checkIsCreator(),
+                fetchProgramLinksRemote(),
               ]);
               if (!active) return;
               setUser(profile);
               setIsCreator(creatorFlag);
               setHomeCurrency(profile.homeCurrency);
               setWorkspace(remote);
+              setProgramLinks(links);
             } catch (err) {
               console.error("Post-sign-in sync error:", err);
             } finally {
@@ -459,6 +479,7 @@ export function App() {
         setIsCreator(false);
         const guest = loadGuestWorkspace() ?? createDemoWorkspace(countryCode);
         setWorkspace(guest);
+        setProgramLinks(loadGuestProgramLinks());
         setHomeCurrency(loadGuestCurrency() || COUNTRIES[countryCode].currency);
       }
     });
@@ -474,6 +495,11 @@ export function App() {
     saveGuestWorkspace(workspace);
     saveGuestCurrency(homeCurrency);
   }, [workspace, homeCurrency, user, authReady]);
+
+  useEffect(() => {
+    if (!authReady || user) return;
+    saveGuestProgramLinks(programLinks);
+  }, [programLinks, user, authReady]);
 
   const summary = useMemo(
     () => computePortfolio(workspace, homeCurrency),
@@ -715,7 +741,151 @@ export function App() {
       stackTransferNote: preset.stackTransferNote,
       categories: preset.categories,
       accentTone: preset.accentTone,
+      cardCategory: getCardProductType(preset),
     });
+  }
+
+  async function handleSaveProgramSync(payload: {
+    programId: string;
+    presetId?: string;
+    programName: string;
+    memberIdMasked: string;
+    tierStatus: string;
+    syncedBalance: number;
+    reconcileLedger: boolean;
+    pointsExpiryDate: string;
+    syncMethod: ProgramSyncMethod;
+    portalUrl: string;
+    note: string;
+  }) {
+    // Ensure a matching program exists in the user's wallet so synced balance shows live on dashboard
+    let walletProg = workspace.programs.find(
+      (p) =>
+        p.id === payload.programId ||
+        p.name.toLowerCase() === payload.programName.toLowerCase()
+    );
+
+    if (!walletProg) {
+      const preset = catalogPrograms.find(
+        (p) =>
+          p.presetId === payload.presetId ||
+          p.presetId === payload.programId ||
+          p.name.toLowerCase() === payload.programName.toLowerCase()
+      );
+      if (preset) {
+        walletProg = await handleAddProgram({
+          name: preset.name,
+          shortName: preset.shortName,
+          programType: preset.programType,
+          unitName: preset.unitName,
+          startingBalance: payload.reconcileLedger ? payload.syncedBalance : 0,
+          valuationCpp: preset.valuationCpp,
+          transferPartners: preset.transferPartners,
+          notes: preset.notes,
+        });
+      }
+    }
+
+    const effectiveProgramId = walletProg ? walletProg.id : payload.programId;
+    const existingLink =
+      programLinks.find(
+        (l) =>
+          l.programId === effectiveProgramId ||
+          l.programId === payload.programId ||
+          l.programName.toLowerCase() === payload.programName.toLowerCase()
+      ) ?? null;
+
+    // Reconcile wallet startingBalance against tracked card earnings so total balance matches live app balance
+    if (walletProg && payload.reconcileLedger) {
+      const pm = summary.programMetricsMap[walletProg.id];
+      const trackedEarned = pm
+        ? Math.max(0, pm.totalCurrentBalance - pm.startingBalance)
+        : 0;
+      const nextStarting = Math.max(0, Math.round((payload.syncedBalance - trackedEarned) * 100) / 100);
+      await handleUpdateProgram(walletProg.id, {
+        name: walletProg.name,
+        shortName: walletProg.shortName,
+        programType: walletProg.programType,
+        unitName: walletProg.unitName,
+        startingBalance: nextStarting,
+        valuationCpp: walletProg.valuationCpp,
+        transferPartners: walletProg.transferPartners,
+        notes: walletProg.notes,
+      });
+    }
+
+    if (user) {
+      setSyncing(true);
+      try {
+        const saved = await upsertProgramLinkRemote({
+          programId: effectiveProgramId,
+          programName: walletProg ? walletProg.name : payload.programName,
+          memberIdMasked: payload.memberIdMasked,
+          tierStatus: payload.tierStatus,
+          syncedBalance: payload.syncedBalance,
+          pointsExpiryDate: payload.pointsExpiryDate,
+          syncMethod: payload.syncMethod,
+          portalUrl: payload.portalUrl,
+          note: payload.note,
+          previousBalance: existingLink?.syncedBalance ?? 0,
+          existingHistory: existingLink?.syncHistory ?? [],
+        });
+        setProgramLinks((prev) => [
+          saved,
+          ...prev.filter((l) => l.programId !== saved.programId && l.id !== saved.id),
+        ]);
+        showToast(`${walletProg ? walletProg.shortName : payload.programName} balance synced to your cloud account.`);
+      } finally {
+        setSyncing(false);
+      }
+    } else {
+      const now = new Date().toISOString();
+      const delta = payload.syncedBalance - (existingLink?.syncedBalance ?? 0);
+      const localLink: ProgramAccountLink = {
+        id: existingLink?.id || `link-${crypto.randomUUID()}`,
+        programId: effectiveProgramId,
+        programName: walletProg ? walletProg.name : payload.programName,
+        memberIdMasked: payload.memberIdMasked,
+        tierStatus: payload.tierStatus,
+        syncedBalance: payload.syncedBalance,
+        pointsExpiryDate: payload.pointsExpiryDate,
+        syncMethod: payload.syncMethod,
+        syncStatus: "synced",
+        syncToken: existingLink?.syncToken || "",
+        portalUrl: payload.portalUrl,
+        lastSyncedAt: now,
+        syncHistory: [
+          {
+            syncedAt: now,
+            balance: payload.syncedBalance,
+            delta,
+            method: payload.syncMethod,
+            note: payload.note,
+          },
+          ...(existingLink?.syncHistory ?? []),
+        ].slice(0, 12),
+        createdAt: existingLink?.createdAt || now,
+        updatedAt: now,
+      };
+      setProgramLinks((prev) => [
+        localLink,
+        ...prev.filter((l) => l.programId !== effectiveProgramId && l.id !== localLink.id),
+      ]);
+      showToast(`${walletProg ? walletProg.shortName : payload.programName} synced.`);
+    }
+  }
+
+  async function handleUnlinkProgram(programId: string) {
+    if (user) {
+      setSyncing(true);
+      try {
+        await deleteProgramLinkRemote(programId);
+      } finally {
+        setSyncing(false);
+      }
+    }
+    setProgramLinks((prev) => prev.filter((l) => l.programId !== programId));
+    showToast("Loyalty account link removed.");
   }
 
   async function handleDeleteCard(id: string) {
@@ -1120,7 +1290,10 @@ export function App() {
             countryName={countryConfig.name}
             countryPrefix={countryPrefix}
             catalogCards={catalogCards}
+            catalogPrograms={catalogPrograms}
+            programLinks={programLinks}
             strings={strings}
+            onOpenProgramSync={(target) => setSyncTarget(target)}
             onAddTransaction={handleAddTransaction}
             onDeleteTransaction={handleDeleteTransaction}
             onClearTransactions={handleClearTransactions}
@@ -1138,6 +1311,8 @@ export function App() {
               countryPrefix={countryPrefix}
               catalogCards={catalogCards}
               catalogPrograms={catalogPrograms}
+              programLinks={programLinks}
+              onOpenProgramSync={(target) => setSyncTarget(target)}
               onNavigateHref={navigateHref}
               onAddProgram={handleAddProgram}
               onUpdateProgram={handleUpdateProgram}
@@ -1171,6 +1346,8 @@ export function App() {
             homeCurrency={homeCurrency}
             catalogCards={catalogCards}
             catalogPrograms={catalogPrograms}
+            programLinks={programLinks}
+            onOpenProgramSync={(target) => setSyncTarget(target)}
             onNavigateHref={navigateHref}
             onAddProgram={handleAddProgram}
             onUpdateProgram={handleUpdateProgram}
@@ -1370,6 +1547,26 @@ export function App() {
           {toast}
         </div>
       )}
+
+      {/* Loyalty Account Link & Point Status Sync Modal */}
+      <ProgramSyncModal
+        open={syncTarget !== null}
+        target={syncTarget}
+        existingLink={
+          syncTarget
+            ? programLinks.find(
+                (l) =>
+                  l.programId === syncTarget.programId ||
+                  (syncTarget.presetId && l.programId === syncTarget.presetId) ||
+                  l.programName.toLowerCase() === syncTarget.name.toLowerCase()
+              ) ?? null
+            : null
+        }
+        isSignedIn={Boolean(user)}
+        onClose={() => setSyncTarget(null)}
+        onSaveSync={handleSaveProgramSync}
+        onUnlink={handleUnlinkProgram}
+      />
 
       {/* Auth & Account Sheet */}
       <AuthModal
