@@ -1,0 +1,32 @@
+{
+  "name": "milepost",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && cf build",
+    "typecheck": "tsc -b",
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "hono": "latest",
+    "lucide-react": "latest",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "latest",
+    "@cloudflare/workers-types": "latest",
+    "@tailwindcss/vite": "latest",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "latest",
+    "cf": "^1.4.0",
+    "tailwindcss": "latest",
+    "typescript": "^5.8.3",
+    "vite": "latest"
+  }
+}

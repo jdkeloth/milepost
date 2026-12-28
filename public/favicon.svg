@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="mp-brass" x1="18" y1="8" x2="46" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4C185" />
+      <stop offset="50%" stop-color="#C6944A" />
+      <stop offset="100%" stop-color="#9A6B29" />
+    </linearGradient>
+    <linearGradient id="mp-obsidian" x1="32" y1="4" x2="32" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#24221F" />
+      <stop offset="100%" stop-color="#12110F" />
+    </linearGradient>
+  </defs>
+
+  <!-- Architectural Milepost Arch / Aircraft Window Monolith -->
+  <path
+    d="M8 28 A24 24 0 0 1 56 28 L56 54 Q56 60 50 60 L14 60 Q8 60 8 54 Z"
+    fill="url(#mp-obsidian)"
+  />
+
+  <!-- Inner Architectural Hairline -->
+  <path
+    d="M11.5 28 A20.5 20.5 0 0 1 52.5 28 L52.5 53.2 Q52.5 56.5 49.2 56.5 L14.8 56.5 Q11.5 56.5 11.5 53.2 Z"
+    stroke="#F7F5F0"
+    stroke-opacity="0.15"
+    stroke-width="1"
+  />
+
+  <!-- Sweeping Meridian Horizon Arcs flanking Zenith Waypoint -->
+  <path
+    d="M16.2 21.6 Q20.4 16.8 25.4 15.5"
+    stroke="url(#mp-brass)"
+    stroke-width="1.35"
+    stroke-linecap="round"
+  />
+  <path
+    d="M47.8 21.6 Q43.6 16.8 38.6 15.5"
+    stroke="url(#mp-brass)"
+    stroke-width="1.35"
+    stroke-linecap="round"
+  />
+
+  <!-- Zenith 4-Point Compass Star -->
+  <path
+    d="M32 10.2 C32.42 13.15 33.25 13.98 36.2 14.4 C33.25 14.82 32.42 15.65 32 18.6 C31.58 15.65 30.75 14.82 27.8 14.4 C30.75 13.98 31.58 13.15 32 10.2 Z"
+    fill="url(#mp-brass)"
+  />
+
+  <!-- Sculptural Architectural M Monogram with Subtle Origami Plane Contrast -->
+  <path
+    d="M18.5 45.5 V24.5 H22.2 L32 37.3 L32 43.1 L21.9 30.2 V45.5 Z"
+    fill="#F7F5F0"
+  />
+  <path
+    d="M45.5 45.5 V24.5 H41.8 L32 37.3 L32 43.1 L42.1 30.2 V45.5 Z"
+    fill="#E7E1D5"
+  />
+
+  <!-- Cartographic Milepost Datum Rule & Brass Center Tick -->
+  <line
+    x1="18.5"
+    y1="51.2"
+    x2="28.2"
+    y2="51.2"
+    stroke="#F7F5F0"
+    stroke-opacity="0.34"
+    stroke-width="1.15"
+    stroke-linecap="round"
+  />
+  <line
+    x1="35.8"
+    y1="51.2"
+    x2="45.5"
+    y2="51.2"
+    stroke="#F7F5F0"
+    stroke-opacity="0.34"
+    stroke-width="1.15"
+    stroke-linecap="round"
+  />
+  <rect x="31.2" y="49.2" width="1.6" height="4" rx="0.8" fill="url(#mp-brass)" />
+</svg>
