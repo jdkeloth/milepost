@@ -1,9 +1,11 @@
+import { useState } from "react";
 import type { CardNetwork, CardVisualStyle } from "../../shared/presets.ts";
 import {
   resolveCardBrandLogos,
   resolveNetworkLogo,
   resolveProgramBrandLogo,
 } from "../lib/brandLogos.ts";
+import { resolveCardArtwork } from "../lib/cardArtwork.ts";
 
 interface VisualPalette {
   bg: string;
@@ -221,10 +223,12 @@ function OfficialNetworkLogo({
 
 /**
  * ISO-proportioned (1.586:1) credit / rewards card graphic displaying the
- * exact official bank & co-brand logos (UOB, DBS, POSB, AMEX, Citi, HSBC, Qantas, etc.)
- * plus authentic network logos (Visa, Mastercard, Amex, JCB).
+ * exact authentic real-world card face design (59 global official cards),
+ * falling back to an official bank/network logo stylized card only for
+ * custom user-created cards.
  */
 export function CreditCardGraphic({
+  presetId,
   name,
   issuer,
   programShort,
@@ -235,6 +239,7 @@ export function CreditCardGraphic({
   cardTier,
   compact = false,
 }: {
+  presetId?: string;
   name: string;
   issuer: string;
   programShort?: string;
@@ -245,6 +250,69 @@ export function CreditCardGraphic({
   cardTier?: string;
   compact?: boolean;
 }) {
+  const [imgError, setImgError] = useState(false);
+  const artwork = resolveCardArtwork(presetId, name, issuer);
+
+  if (artwork && !imgError) {
+    if (artwork.layout === "vertical") {
+      return (
+        <div
+          className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#F4F0E8] via-[#EFEAE0] to-[#E6DFD1] border border-[#E2DACB] shadow-[0_8px_22px_rgba(23,22,20,0.08)] flex items-center justify-center ${
+            compact ? "p-2" : "p-3"
+          }`}
+        >
+          <img
+            src={artwork.src}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgError(true)}
+            className="h-full w-auto max-w-full object-contain rounded-[6px] shadow-[0_10px_22px_rgba(23,22,20,0.24)]"
+          />
+        </div>
+      );
+    }
+
+    if (artwork.layout === "contain") {
+      return (
+        <div
+          className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#FAF7F2] via-[#F4EFE6] to-[#EAE3D5] border border-[#E5DFD3] shadow-[0_8px_22px_rgba(23,22,20,0.07)] flex items-center justify-center ${
+            compact ? "p-1.5" : "p-2.5"
+          }`}
+        >
+          <img
+            src={artwork.src}
+            alt={name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgError(true)}
+            className="max-w-full max-h-full object-contain drop-shadow-[0_10px_18px_rgba(23,22,20,0.22)]"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none shadow-[0_12px_28px_rgba(23,22,20,0.16)] ring-1 ring-black/8 bg-[#F4F0E8]">
+        <img
+          src={artwork.src}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-cover"
+        />
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              "linear-gradient(125deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0) 44%, rgba(0,0,0,0.06) 100%)",
+          }}
+        />
+      </div>
+    );
+  }
+
   const inferred = inferCardStyle(name, issuer);
   const styleKey = visualStyle ?? inferred.style;
   const net = network ?? inferred.network;

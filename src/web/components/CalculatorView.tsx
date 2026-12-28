@@ -338,6 +338,7 @@ export function CalculatorView({
                       </span>
                       <div className="hidden sm:block w-24 shrink-0">
                         <CreditCardGraphic
+                          presetId={presetMatch?.presetId}
                           name={r.card.name}
                           issuer={r.card.issuer}
                           currency={r.card.currency}

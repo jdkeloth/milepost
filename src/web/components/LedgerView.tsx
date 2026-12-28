@@ -408,24 +408,38 @@ export function LedgerView({
               0
             );
             return (
-              <PageLink
-                key={card.id}
-                href={`${countryPrefix}/card/${encodeURIComponent(card.id)}`}
-                onNavigateHref={onNavigateHref}
-                className="group block transition-transform duration-200 hover:-translate-y-1"
-              >
-                <CreditCardGraphic
-                  name={card.name}
-                  issuer={card.issuer}
-                  programShort={prog?.shortName}
-                  currency={card.currency}
-                  topRateLabel={`Up to ${maxRate.toFixed(maxRate < 1 ? 2 : 1)}×`}
-                  visualStyle={presetMatch?.visualStyle}
-                  network={presetMatch?.network}
-                  cardTier={presetMatch?.cardTier}
-                  compact
-                />
-              </PageLink>
+                <PageLink
+                  key={card.id}
+                  href={`${countryPrefix}/card/${encodeURIComponent(card.id)}`}
+                  onNavigateHref={onNavigateHref}
+                  className="group bg-[#FFFFFF] border border-[#E5DFD3] hover:border-[#C85A32] rounded-[8px] p-3 flex flex-col justify-between gap-2.5 transition-all duration-200 hover:-translate-y-0.5 shadow-[0_4px_14px_rgba(23,22,20,0.03)]"
+                >
+                  <CreditCardGraphic
+                    presetId={presetMatch?.presetId}
+                    name={card.name}
+                    issuer={card.issuer}
+                    programShort={prog?.shortName}
+                    currency={card.currency}
+                    topRateLabel={`Up to ${maxRate.toFixed(maxRate < 1 ? 2 : 1)}×`}
+                    visualStyle={presetMatch?.visualStyle}
+                    network={presetMatch?.network}
+                    cardTier={presetMatch?.cardTier}
+                    compact
+                  />
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[#171614] group-hover:text-[#C85A32] truncate transition">
+                        {card.name}
+                      </p>
+                      <p className="text-[10px] font-mono text-[#8B867C] truncate">
+                        {prog?.shortName ?? card.currency}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-[3px] bg-[#FAF7F2] border border-[#E5DFD3] text-[#1B6B5A]">
+                      Up to {maxRate.toFixed(maxRate < 1 ? 2 : 1)}×
+                    </span>
+                  </div>
+                </PageLink>
             );
           })}
 

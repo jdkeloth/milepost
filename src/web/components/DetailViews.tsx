@@ -202,6 +202,7 @@ export function CardDetailPage({
       <section className="bg-[#FFFFFF] border border-[#E5DFD3] rounded-[6px] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-9 items-center">
         <div className="lg:col-span-5 max-w-[400px] w-full mx-auto">
           <CreditCardGraphic
+            presetId={presetCard?.presetId}
             name={displayCard.name}
             issuer={displayCard.issuer}
             programShort={programInfo?.shortName}
@@ -781,6 +782,7 @@ export function BrandDetailPage({
                     className="block space-y-3"
                   >
                     <CreditCardGraphic
+                      presetId={card.presetId}
                       name={card.name}
                       issuer={card.issuer}
                       programShort={displayProgram.shortName}
@@ -903,6 +905,7 @@ export function EntryDetailPage({
               className="block"
             >
               <CreditCardGraphic
+                presetId={presetMatch?.presetId}
                 name={row.card.name}
                 issuer={row.card.issuer}
                 programShort={row.program.shortName}

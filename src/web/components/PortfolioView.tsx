@@ -380,6 +380,7 @@ export function PortfolioView({
               >
                 <div className="transition-transform duration-300 group-hover:-translate-y-0.5">
                   <CreditCardGraphic
+                    presetId={presetMatch?.presetId}
                     name={card.name}
                     issuer={card.issuer}
                     programShort={prog?.shortName}
@@ -590,6 +591,7 @@ export function PortfolioView({
                     className="block transition-transform duration-300 group-hover:-translate-y-0.5"
                   >
                     <CreditCardGraphic
+                      presetId={preset.presetId}
                       name={preset.name}
                       issuer={preset.issuer}
                       programShort={prog?.shortName}
@@ -603,8 +605,10 @@ export function PortfolioView({
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.12em] text-[#8B867C]">
-                      <span>{preset.region}</span>
-                      <span className="font-mono">{preset.currency}</span>
+                      <span>{preset.region} · {preset.currency}</span>
+                      <span className="font-mono font-semibold text-[#1B6B5A] bg-[#F2F8F5] border border-[#D4E7DF] px-1.5 py-0.5 rounded-[3px] normal-case tracking-normal">
+                        Up to {maxRate.toFixed(maxRate < 1 ? 2 : 1)}×
+                      </span>
                     </div>
                     <PageLink
                       href={`${countryPrefix}/card/${encodeURIComponent(preset.presetId)}`}
