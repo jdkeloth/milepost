@@ -176,3 +176,83 @@
   letter-spacing: 0.13em;
   color: #66625B;
 }
+
+/* =========================================================================
+   MILEPOST UNIFIED NATIVE MOBILE SHELL ("AVIATION LOUNGE" EDITION)
+   Activated exclusively inside Apple (iOS/iPadOS/macOS), Android & HarmonyOS
+   native apps (?nativeShell=1) so all 3 mobile platforms look 100% IDENTICAL
+   and sleekly distinct from the warm editorial WebApp while running every
+   Milepost feature live.
+   ========================================================================= */
+body.mp-native-shell {
+  background-color: #0A1016 !important;
+  color: #EEF2F6 !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.mp-native-shell .mp-web-only-chrome {
+  display: none !important;
+}
+
+body.mp-native-shell main {
+  padding-top: 12px !important;
+  padding-bottom: 28px !important;
+}
+
+body.mp-native-shell .bg-\[\#FAF7F2\],
+body.mp-native-shell .bg-\[\#F8F4EC\],
+body.mp-native-shell .bg-\[\#F3EFE7\] {
+  background-color: #0F1720 !important;
+}
+
+body.mp-native-shell .bg-\[\#FFFFFF\] {
+  background-color: #131D27 !important;
+  border-color: #223242 !important;
+  color: #EEF2F6 !important;
+  border-radius: 14px !important;
+}
+
+body.mp-native-shell .border-\[\#E5DFD3\],
+body.mp-native-shell .border-\[\#D9D4C9\],
+body.mp-native-shell .border-\[\#DDD7CB\] {
+  border-color: #223242 !important;
+}
+
+body.mp-native-shell .text-\[\#171614\],
+body.mp-native-shell .text-\[\#3A3833\] {
+  color: #F3F6FA !important;
+}
+
+body.mp-native-shell .text-\[\#5C5850\],
+body.mp-native-shell .text-\[\#66625B\],
+body.mp-native-shell .text-\[\#8B867C\] {
+  color: #95A6B8 !important;
+}
+
+body.mp-native-shell .mp-input {
+  background-color: #0B1219 !important;
+  border-color: #283A4D !important;
+  color: #F3F6FA !important;
+  border-radius: 10px !important;
+}
+
+body.mp-native-shell .mp-input:focus {
+  border-color: #D9A74A !important;
+  box-shadow: 0 0 0 2px rgba(217, 167, 74, 0.22) !important;
+}
+
+body.mp-native-shell .mp-btn-accent,
+body.mp-native-shell .mp-btn-primary {
+  background: linear-gradient(135deg, #D9A74A 0%, #B8832E 100%) !important;
+  border-color: #D9A74A !important;
+  color: #091016 !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
+}
+
+body.mp-native-shell .mp-btn-secondary {
+  background-color: #162330 !important;
+  border-color: #2B3F52 !important;
+  color: #EEF2F6 !important;
+  border-radius: 10px !important;
+}

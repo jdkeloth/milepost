@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { mapIsoToCountryCode } from "../shared/countries.ts";
+import { mountAutoSyncRoutes, parseLoyaltySignal } from "./auto-sync.ts";
 import { inspectMilepostShield } from "./cl-shield.ts";
 
 const SUPABASE_URL = "https://iwtnjpcoyciqoultrwrt.supabase.co";
@@ -31,7 +32,7 @@ app.use("*", async (c, next) => {
 });
 
 async function buildMilepostMeridianManifest(): Promise<Record<string, unknown>> {
-  const platforms = new Set<string>(["web"]);
+  const platforms = new Set<string>(["web", "ios", "ipados", "macos", "android", "harmonyos"]);
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/milepost_app_settings?id=eq.global&select=store_links`,
@@ -50,7 +51,7 @@ async function buildMilepostMeridianManifest(): Promise<Record<string, unknown>>
       }
     }
   } catch {
-    // Default to web if settings unreachable
+    // Default platforms above remain populated
   }
 
   return {
@@ -59,7 +60,7 @@ async function buildMilepostMeridianManifest(): Promise<Record<string, unknown>>
     name: "Milepost",
     category: "Travel Rewards & Miles",
     description:
-      "Universal global miles, credit & debit card rewards ledger across 12+ countries with live yuu/ShopBack/airline point sync and AI assistant.",
+      "Universal global miles, credit & debit card rewards ledger across 12+ countries with PDPA-compliant auto-sync (yuu, ShopBack, Kris+, banks) across Web, Apple, Android & HarmonyOS.",
     primaryUrl: "https://milepost.clappstudio.workers.dev",
     workersUrl: "https://milepost.clappstudio.workers.dev",
     cfWorkerName: "milepost",
@@ -828,85 +829,119 @@ app.post("/api/sync/parse-screenshot", async (c) => {
   }
 
   const { programName, imageBase64 } = parsed.data;
-  const cleanB64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
+  const dataUri = imageBase64.startsWith("data:image/")
+    ? imageBase64
+    : `data:image/jpeg;base64,${imageBase64}`;
+  const cleanB64 = dataUri.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "");
 
   if (!c.env.AI) {
     return c.json({ error: "Vision AI is not available in this environment." }, 503);
   }
 
   try {
-    // Convert base64 to byte array for Cloudflare Workers Vision AI
-    const binStr = atob(cleanB64);
-    const bytes = new Uint8Array(binStr.length);
-    for (let i = 0; i < binStr.length; i++) {
-      bytes[i] = binStr.charCodeAt(i);
-    }
-
     const prompt = `Read this loyalty / rewards app screenshot for "${programName}".
 Extract the user's current points/miles/cashback balance, membership tier status, expiry date (YYYY-MM-DD if shown), and last 4 digits of member ID if visible.
 Return ONLY strict JSON: {"balance": number|null, "tierStatus": string|null, "expiryDate": "YYYY-MM-DD"|null, "memberIdLast4": string|null, "rawSummary": string}`;
 
-    const visionModels = [
-      "@cf/meta/llama-3.2-11b-vision-instruct",
-      "@cf/llava-hf/llava-1.5-7b-hf",
-    ] as const;
-
-    for (const model of visionModels) {
-      try {
-        const res = (await c.env.AI.run(model as Parameters<Ai["run"]>[0], {
-          image: [...bytes],
-          prompt,
-          max_tokens: 240,
-        } as Record<string, unknown>)) as { response?: string; description?: string };
-
-        const raw = (res?.response || res?.description || "").trim();
-        if (!raw) continue;
-
-        const jsonMatch = raw.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const obj = JSON.parse(jsonMatch[0]) as {
-            balance?: number | string | null;
-            tierStatus?: string | null;
-            expiryDate?: string | null;
-            memberIdLast4?: string | null;
-            rawSummary?: string;
-          };
-          const numBal =
-            typeof obj.balance === "number"
-              ? obj.balance
-              : typeof obj.balance === "string"
-                ? parseFloat(obj.balance.replace(/,/g, ""))
-                : null;
-          const fb = deterministicParseLoyaltyText(raw);
-          return c.json({
-            ok: true,
-            source: "vision-ai",
-            balance: numBal !== null && Number.isFinite(numBal) ? numBal : fb.balance,
-            tierStatus: obj.tierStatus || fb.tierStatus,
-            expiryDate:
-              obj.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(obj.expiryDate)
-                ? obj.expiryDate
-                : fb.expiryDate,
-            memberIdMasked: obj.memberIdLast4
-              ? `•••• ${String(obj.memberIdLast4).replace(/\D/g, "").slice(-4)}`
-              : fb.memberIdMasked,
-            rawSummary: obj.rawSummary || "",
-          });
-        }
-
-        const fb = deterministicParseLoyaltyText(raw);
-        if (fb.balance !== null || fb.tierStatus || fb.expiryDate) {
-          return c.json({ ok: true, source: "vision-ai-text", ...fb, rawSummary: raw.slice(0, 180) });
-        }
-      } catch {
-        // Try next vision model
+    const tryParseRawVision = (raw: string, source: string) => {
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const obj = JSON.parse(jsonMatch[0]) as {
+          balance?: number | string | null;
+          tierStatus?: string | null;
+          expiryDate?: string | null;
+          memberIdLast4?: string | null;
+          rawSummary?: string;
+        };
+        const numBal =
+          typeof obj.balance === "number"
+            ? obj.balance
+            : typeof obj.balance === "string"
+              ? parseFloat(obj.balance.replace(/,/g, ""))
+              : null;
+        const fb = parseLoyaltySignal(raw, programName);
+        return {
+          ok: true,
+          source,
+          balance: numBal !== null && Number.isFinite(numBal) ? numBal : fb.balance,
+          tierStatus: obj.tierStatus || fb.tierStatus,
+          expiryDate:
+            obj.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(obj.expiryDate)
+              ? obj.expiryDate
+              : fb.expiryDate,
+          memberIdMasked: obj.memberIdLast4
+            ? `•••• ${String(obj.memberIdLast4).replace(/\D/g, "").slice(-4)}`
+            : fb.memberIdMasked,
+          rawSummary: obj.rawSummary || "",
+          pdpaZeroRetention: true,
+        };
       }
+      const fb = parseLoyaltySignal(raw, programName);
+      if (fb.balance !== null || fb.tierStatus || fb.expiryDate) {
+        return {
+          ok: true,
+          source: `${source}-text`,
+          balance: fb.balance,
+          tierStatus: fb.tierStatus,
+          expiryDate: fb.expiryDate,
+          memberIdMasked: fb.memberIdMasked,
+          rawSummary: raw.slice(0, 180),
+          pdpaZeroRetention: true,
+        };
+      }
+      return null;
+    };
+
+    // 1. Primary: Llama 3.2 11B Vision Instruct via modern multimodal messages payload (zero large array expansion!)
+    try {
+      const res = (await c.env.AI.run(
+        "@cf/meta/llama-3.2-11b-vision-instruct" as Parameters<Ai["run"]>[0],
+        {
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                { type: "image_url", image_url: { url: dataUri } },
+              ],
+            },
+          ],
+          max_tokens: 240,
+        } as Record<string, unknown>
+      )) as { response?: string };
+      const parsedOut = res?.response ? tryParseRawVision(res.response.trim(), "vision-ai-llama32") : null;
+      if (parsedOut) return c.json(parsedOut);
+    } catch {
+      // Fallback below
     }
 
-    return c.json({
-      ok: false,
-      error: "Could not read a clear balance from that screenshot. Try cropping closer to the points total or using Quick Sync.",
-    }, 422);
+    // 2. Fallback: LLaVA 1.5 with Uint8Array byte payload
+    try {
+      const binStr = atob(cleanB64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      const res = (await c.env.AI.run(
+        "@cf/llava-hf/llava-1.5-7b-hf" as Parameters<Ai["run"]>[0],
+        {
+          image: Array.from(bytes),
+          prompt,
+          max_tokens: 240,
+        } as Record<string, unknown>
+      )) as { description?: string; response?: string };
+      const raw = (res?.response || res?.description || "").trim();
+      const parsedOut = raw ? tryParseRawVision(raw, "vision-ai-llava") : null;
+      if (parsedOut) return c.json(parsedOut);
+    } catch {
+      // Fall through cleanly
+    }
+
+    return c.json(
+      {
+        ok: false,
+        error: "Could not read a clear balance from that screenshot. Try cropping closer to your points total or use Auto-Sync Webhook / Manual Entry.",
+      },
+      422
+    );
   } catch (err) {
     return c.json(
       { error: err instanceof Error ? err.message : "Could not process screenshot." },
@@ -914,6 +949,9 @@ Return ONLY strict JSON: {"balance": number|null, "tierStatus": string|null, "ex
     );
   }
 });
+
+// Mount Zero-Password Automated Sync Hub & Singapore PDPA Governance Routes
+mountAutoSyncRoutes(app);
 
 // =========================================================================
 // BUILT-IN AI WEBAPP CODER & AUTO-PATCHER (CREATOR-AUTHENTICATED)

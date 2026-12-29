@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chee Loong CyberShield — Hardened Android Network Security Config ($0 Built-In)
+     1. Blocks ALL plaintext HTTP (cleartextTrafficPermitted="false") globally.
+     2. Trusts ONLY official system CAs (prevents user-installed MITM proxy certificates).
+     3. Ready to add <pin-set> SPKI pins whenever pinning custom domains. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">clappstudio.workers.dev</domain>
+        <domain includeSubdomains="true">indevs.in</domain>
+        <domain includeSubdomains="true">sryze.cc</domain>
+        <domain includeSubdomains="true">dpdns.org</domain>
+        <domain includeSubdomains="true">supabase.co</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

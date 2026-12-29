@@ -1594,3 +1594,217 @@ export const api = {
     return { ok: true };
   },
 };
+
+// =========================================================================
+// ZERO-PASSWORD AUTOMATED SYNC HUB & SINGAPORE PDPA GOVERNANCE API
+// =========================================================================
+
+export interface AutoSyncTokenSummary {
+  id: number;
+  programId: string;
+  programName: string;
+  tokenHint: string;
+  channels: string[];
+  pdpaConsentAt: string;
+  pdpaConsentVersion: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface AutoSyncCreatedResult {
+  programId: string;
+  programName: string;
+  tokenHint: string;
+  webhookUrl: string;
+  pdpaConsentAt: string;
+  pdpaConsentVersion: string;
+  setupGuides: {
+    appleShortcut: string;
+    androidAuto: string;
+    harmonyAuto: string;
+    emailForward: string;
+  };
+}
+
+export interface SyncInboxItem {
+  id: number;
+  programId: string;
+  programName: string;
+  parsedBalance: number | null;
+  parsedDelta: number | null;
+  tierStatus: string | null;
+  expiryDate: string | null;
+  memberIdMasked: string | null;
+  sourceChannel: string;
+  summaryNote: string;
+  receivedAt: string;
+}
+
+export interface BatchImportedLoyaltyItem {
+  brand: string;
+  balance: number | null;
+  delta: number | null;
+  tierStatus: string | null;
+  expiryDate: string | null;
+  memberIdMasked: string | null;
+  note: string;
+}
+
+async function getBearerHeader(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Please sign in to enable cloud automated sync.");
+  return { Authorization: `Bearer ${token}` };
+}
+
+export async function recordPdpaConsent(
+  consentScope: string,
+  status: "granted" | "withdrawn",
+  purposeSummary: string
+): Promise<void> {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return;
+  await supabase.from("milepost_pdpa_consents").insert({
+    user_id: data.user.id,
+    consent_scope: consentScope,
+    consent_version: "SG-PDPA-2026-v1",
+    status,
+    purpose_summary: purposeSummary,
+  });
+}
+
+export async function fetchAutoSyncTokens(): Promise<AutoSyncTokenSummary[]> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token) return [];
+  const res = await fetch("/api/sync/tokens", {
+    headers: { Authorization: `Bearer ${data.session.access_token}` },
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { tokens?: AutoSyncTokenSummary[] };
+  return Array.isArray(json.tokens) ? json.tokens : [];
+}
+
+export async function createAutoSyncToken(payload: {
+  programId: string;
+  programName: string;
+  channels?: string[];
+}): Promise<AutoSyncCreatedResult> {
+  const headers = await getBearerHeader();
+  await recordPdpaConsent(
+    `loyalty_auto_sync:${payload.programId}`,
+    "granted",
+    `Zero-password automated loyalty point status sync for ${payload.programName} under Singapore PDPA 2012 (Zero raw text retention).`
+  ).catch(() => {});
+
+  const res = await fetch("/api/sync/tokens", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      programId: payload.programId,
+      programName: payload.programName,
+      channels: payload.channels,
+      pdpaConsentAccepted: true,
+    }),
+  });
+  const json = (await res.json()) as AutoSyncCreatedResult & { error?: string };
+  if (!res.ok) throw new Error(json.error || "Could not create automated sync bridge.");
+  return json;
+}
+
+export async function revokeAutoSyncToken(programId: string, programName = ""): Promise<void> {
+  const headers = await getBearerHeader();
+  await fetch(`/api/sync/tokens/${encodeURIComponent(programId)}`, {
+    method: "DELETE",
+    headers,
+  });
+  await recordPdpaConsent(
+    `loyalty_auto_sync:${programId}`,
+    "withdrawn",
+    `Withdrew automated sync consent and revoked personal sync key for ${programName || programId}.`
+  ).catch(() => {});
+}
+
+export async function fetchPendingSyncInbox(): Promise<SyncInboxItem[]> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token) return [];
+  const res = await fetch("/api/sync/inbox", {
+    headers: { Authorization: `Bearer ${data.session.access_token}` },
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { items?: SyncInboxItem[] };
+  return Array.isArray(json.items) ? json.items : [];
+}
+
+export async function acknowledgeSyncInbox(ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token) return;
+  await fetch("/api/sync/inbox/ack", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${data.session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ ids }),
+  });
+}
+
+export async function pushLiveAlertToWebhook(
+  webhookUrl: string,
+  payload: { rawText?: string; balance?: number; delta?: number; channel?: string }
+): Promise<{
+  ok: boolean;
+  parsedBalance: number | null;
+  parsedDelta: number | null;
+  programName?: string;
+  error?: string;
+}> {
+  const res = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    parsedBalance?: number | null;
+    parsedDelta?: number | null;
+    programName?: string;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || "Live sync push failed.");
+  return {
+    ok: Boolean(data.ok),
+    parsedBalance: typeof data.parsedBalance === "number" ? data.parsedBalance : null,
+    parsedDelta: typeof data.parsedDelta === "number" ? data.parsedDelta : null,
+    programName: data.programName,
+  };
+}
+
+export async function batchImportStatements(
+  fileName: string,
+  content: string
+): Promise<BatchImportedLoyaltyItem[]> {
+  const res = await fetch("/api/sync/batch-import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileName, content }),
+  });
+  const json = (await res.json()) as { items?: BatchImportedLoyaltyItem[]; error?: string };
+  if (!res.ok) throw new Error(json.error || "Could not parse statement file.");
+  return Array.isArray(json.items) ? json.items : [];
+}
+
+export async function purgeAllPdpaSyncData(): Promise<void> {
+  const headers = await getBearerHeader();
+  const res = await fetch("/api/pdpa/purge-sync-data", { method: "POST", headers });
+  if (!res.ok) throw new Error("Could not purge automated sync tokens.");
+  const { data } = await supabase.auth.getUser();
+  if (data.user) {
+    await supabase.from("milepost_program_links").delete().eq("user_id", data.user.id);
+    await recordPdpaConsent(
+      "all_loyalty_sync_linkages",
+      "withdrawn",
+      "User executed 1-click Singapore PDPA full sync linkage & token erasure."
+    ).catch(() => {});
+  }
+}

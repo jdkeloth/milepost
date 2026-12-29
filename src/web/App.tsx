@@ -31,6 +31,7 @@ import {
 import { getStrings } from "../shared/i18n.ts";
 import {
   DEFAULT_APP_SETTINGS,
+  acknowledgeSyncInbox,
   api,
   checkIsCreator,
   deleteProgramLinkRemote,
@@ -38,6 +39,7 @@ import {
   fetchAppSettings,
   fetchAppliedRuntimePatches,
   fetchMergedCatalog,
+  fetchPendingSyncInbox,
   fetchProgramLinksRemote,
   loadGuestCurrency,
   loadGuestProgramLinks,
@@ -525,6 +527,145 @@ export function App() {
     () => computePortfolio(workspace, homeCurrency),
     [workspace, homeCurrency]
   );
+
+  // ---------- Unified Native Mobile Shell Mode (Apple / Android / HarmonyOS) ----------
+  const isNativeShell = useMemo(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("nativeShell") === "1";
+  }, []);
+
+  useEffect(() => {
+    if (!isNativeShell) return;
+    document.body.classList.add("mp-native-shell");
+    return () => document.body.classList.remove("mp-native-shell");
+  }, [isNativeShell]);
+
+  // ---------- Automated Zero-Password Sync Inbox Processor ----------
+  const processPendingSyncInbox = useCallback(async (): Promise<number> => {
+    if (!user) return 0;
+    try {
+      const items = await fetchPendingSyncInbox();
+      if (!items.length) return 0;
+      const appliedIds: number[] = [];
+
+      for (const item of items) {
+        const currentLink =
+          programLinks.find(
+            (l) =>
+              l.programId === item.programId ||
+              l.programName.toLowerCase() === item.programName.toLowerCase()
+          ) ?? null;
+        const walletProg =
+          workspace.programs.find(
+            (p) =>
+              p.id === item.programId ||
+              p.name.toLowerCase() === item.programName.toLowerCase()
+          ) ?? null;
+        const currentBal = currentLink?.syncedBalance ?? walletProg?.startingBalance ?? 0;
+        const nextBalance =
+          item.parsedBalance !== null
+            ? item.parsedBalance
+            : item.parsedDelta !== null
+              ? Math.max(0, Math.round((currentBal + item.parsedDelta) * 100) / 100)
+              : currentBal;
+
+        await handleSaveProgramSync({
+          programId: walletProg?.id || item.programId,
+          programName: walletProg?.name || item.programName,
+          memberIdMasked: item.memberIdMasked || currentLink?.memberIdMasked || "",
+          tierStatus: item.tierStatus || currentLink?.tierStatus || "Member",
+          syncedBalance: nextBalance,
+          reconcileLedger: true,
+          pointsExpiryDate: item.expiryDate || currentLink?.pointsExpiryDate || "",
+          syncMethod: "webhook",
+          portalUrl: currentLink?.portalUrl || "",
+          note: item.summaryNote || `Live auto-sync (${item.sourceChannel})`,
+        });
+        appliedIds.push(item.id);
+      }
+
+      if (appliedIds.length > 0) {
+        await acknowledgeSyncInbox(appliedIds);
+        showToast(
+          `Auto-synced ${appliedIds.length} loyalty balance update${appliedIds.length > 1 ? "s" : ""} live!`
+        );
+      }
+      return appliedIds.length;
+    } catch {
+      return 0;
+    }
+  }, [user, programLinks, workspace.programs]);
+
+  useEffect(() => {
+    if (!user) return;
+    void processPendingSyncInbox();
+    const timer = window.setInterval(() => {
+      void processPendingSyncInbox();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [user, processPendingSyncInbox]);
+
+  // Expose Unified Native Bridge Hooks for Apple (WKWebView), Android (WebView) & HarmonyOS (ArkWeb)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const w = window as unknown as Record<string, unknown>;
+    w.MilepostNativeHooks = {
+      switchView: (view: string) => {
+        if (view === "ledger" || view === "wallet" || view === "home") {
+          setGuestSandboxMode(true);
+          navigateHref(countryPrefix);
+        } else if (view === "cards") {
+          navigateHref(`${countryPrefix}/cards`);
+        } else if (view === "calculator") {
+          navigateHref(`${countryPrefix}/calculator`);
+        } else if (view === "goals") {
+          navigateHref(`${countryPrefix}/goals`);
+        } else if (view === "privacy") {
+          navigateHref(`${countryPrefix}/privacy`);
+        } else if (view === "help") {
+          navigateHref(`${countryPrefix}/help`);
+        } else if (view === "about") {
+          navigateHref(`${countryPrefix}/about`);
+        } else if (view === "creator") {
+          navigateHref(`${countryPrefix}/creator`);
+        } else if (view === "sync") {
+          const firstProg = workspace.programs[0];
+          const fallbackPreset = catalogPrograms[0];
+          setSyncTarget({
+            programId: firstProg?.id || fallbackPreset?.presetId || "yuu-sg",
+            presetId: fallbackPreset?.presetId || "yuu-sg",
+            name: firstProg?.name || fallbackPreset?.name || "yuu Rewards Singapore",
+            shortName: firstProg?.shortName || fallbackPreset?.shortName || "yuu Points",
+            programType: firstProg?.programType || "travel",
+            unitName: firstProg?.unitName || "points",
+            currentTrackedEarned: 0,
+            currentTotalBalance: firstProg
+              ? summary.programMetricsMap[firstProg.id]?.totalCurrentBalance ?? firstProg.startingBalance
+              : 0,
+          });
+        }
+      },
+      setCountry: (code: string) => {
+        if (isValidCountryCode(code)) handleSwitchCountry(code as CountryCode);
+      },
+      openAuthModal: (mode: AuthModalMode = "login") => {
+        setAuthModalMode(user ? "account" : mode);
+        setAuthModalOpen(true);
+      },
+      triggerAutoSyncNow: () => processPendingSyncInbox(),
+      getSnapshot: () => ({
+        totalPoints: Math.round(summary.totalPointsAcrossPrograms),
+        estimatedValue: Math.round(summary.totalEstimatedValue),
+        homeCurrency,
+        countryCode,
+        isSignedIn: Boolean(user),
+        isCreator,
+        displayName: user?.displayName || "",
+        linkedProgramsCount: programLinks.length,
+        cardsCount: workspace.cards.length,
+      }),
+    };
+  }, [countryPrefix, countryCode, workspace.programs, workspace.cards.length, catalogPrograms, summary, homeCurrency, user, isCreator, programLinks.length, processPendingSyncInbox]);
 
   // ---------- Unified Cloud / Guest Mutations ----------
 
@@ -1271,8 +1412,8 @@ export function App() {
           <style key={p.id}>{String(p.livePayload.css)}</style>
         ))}
 
-      {/* Editorial Masthead Navigation (Real <a> Page Links) */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F2]/94 backdrop-blur-md border-b border-[#E5DFD3]">
+      {/* Editorial Masthead Navigation (Real <a> Page Links — hidden inside unified native mobile shells) */}
+      <header className="mp-web-only-chrome sticky top-0 z-30 bg-[#FAF7F2]/94 backdrop-blur-md border-b border-[#E5DFD3]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 sm:h-[74px] flex items-center justify-between gap-2.5">
           <PageLink
             href={countryPrefix}
@@ -1786,8 +1927,8 @@ export function App() {
         )}
       </main>
 
-      {/* Clean Editorial Footer — Chee Loong App Studios */}
-      <footer className="border-t border-[#E5DFD3] bg-[#FFFFFF] mt-16">
+      {/* Clean Editorial Footer — Chee Loong App Studios (hidden inside unified native mobile shells) */}
+      <footer className="mp-web-only-chrome border-t border-[#E5DFD3] bg-[#FFFFFF] mt-16">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <PageLink
             href={countryPrefix}
@@ -1892,6 +2033,7 @@ export function App() {
         }
         isSignedIn={Boolean(user)}
         onClose={() => setSyncTarget(null)}
+        onSyncInboxNow={processPendingSyncInbox}
         onSaveSync={handleSaveProgramSync}
         onUnlink={handleUnlinkProgram}
       />

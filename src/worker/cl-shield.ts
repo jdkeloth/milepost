@@ -52,7 +52,7 @@ const SCANNER_UA_PATTERN =
   /\b(sqlmap|nikto|nuclei|acunetix|netsparker|wpscan|dirbuster|gobuster|ffuf|zgrab|masscan|nessus|openvas|hydra|metasploit|burpsuite|w3af|havij|commix|jaeles|dalfox)\b/i;
 
 const AI_SCRAPER_UA_PATTERN =
-  /\b(GPTBot|ClaudeBot|CCBot|Bytespider|Google-Extended|Applebot-Extended|PerplexityBot|Amazonbot|Meta-ExternalAgent|anthropic-ai|Omgilibot|Diffbot|Scrapy)\b/i;
+  /\b(GPTBot|ClaudeBot|CCBot|Bytespider|Google-Extended|Applebot-Extended|PerplexityBot|Amazonbot|Meta-ExternalAgent|anthropic-ai|Omgilibot|Diffbot|Scrapy|HeadlessChrome|PhantomJS|SlimerJS|Playwright|Puppeteer|Selenium|WebDriver|python-requests|python-urllib|aiohttp|Go-http-client|libwww-perl|HTTrack|MJ12bot|AhrefsBot|SemrushBot|DotBot|DataForSeoBot)\b/i;
 
 const DEFAULT_POLICY: ShieldPolicy = {
   policyVersion: 0,
@@ -370,10 +370,19 @@ export async function inspectMilepostShield(
     }
   }
 
-  if (policy.blockAiScrapers && AI_SCRAPER_UA_PATTERN.test(ua)) {
+  const isAutomationWebhook = pathname.startsWith("/api/sync/webhook/");
+  if (policy.blockAiScrapers && !isAutomationWebhook && AI_SCRAPER_UA_PATTERN.test(ua)) {
+    reportIncident(request, meridian, ctx, {
+      appKey: options.appKey,
+      ingestKey: options.ingestKey,
+      severity: "medium",
+      threatType: "bot_blocked",
+      actionTaken: enforce ? "blocked" : "logged",
+      evidence: `Blocked automated bot/scraper UA: ${ua.slice(0, 80)}`,
+    });
     if (enforce) {
       return {
-        blockedResponse: buildBlockedResponse(403, "Automated AI scraping is disallowed.", securityHeaders, isApi),
+        blockedResponse: buildBlockedResponse(403, "Automated bot traffic is blocked by Chee Loong Aegis Command.", securityHeaders, isApi),
         securityHeaders,
         policy,
       };
