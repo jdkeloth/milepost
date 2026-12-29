@@ -310,21 +310,28 @@ export function CreatorHubPage({
   }
 
   // ---------- Dedicated Creator Login Handlers ----------
-  async function handleCreatorGoogleSignIn() {
+  async function handleCreatorOAuthSignIn(provider: "google" | "facebook" | "github") {
     setLoginBusy(true);
     setLoginErr(null);
+    const label = provider === "facebook" ? "Meta" : provider === "github" ? "GitHub" : "Google";
     try {
       const redirectUrl = `${window.location.origin}${countryPrefix}/creator`;
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: redirectUrl,
-          queryParams: { access_type: "offline", prompt: "select_account" },
-        },
-      });
+      const options: {
+        redirectTo: string;
+        scopes?: string;
+        queryParams?: Record<string, string>;
+      } = { redirectTo: redirectUrl };
+      if (provider === "google") {
+        options.queryParams = { access_type: "offline", prompt: "select_account" };
+      } else if (provider === "facebook") {
+        options.scopes = "email,public_profile";
+      } else {
+        options.scopes = "read:user user:email";
+      }
+      const { error } = await supabase.auth.signInWithOAuth({ provider, options });
       if (error) throw error;
     } catch (err) {
-      setLoginErr(err instanceof Error ? err.message : "Google Sign-In failed.");
+      setLoginErr(err instanceof Error ? err.message : `${label} Sign-In failed.`);
       setLoginBusy(false);
     }
   }
@@ -814,19 +821,39 @@ export function CreatorHubPage({
 
           {!user && (
             <div className="space-y-4">
-              <button
-                type="button"
-                disabled={loginBusy}
-                onClick={() => void handleCreatorGoogleSignIn()}
-                className="w-full py-2.5 px-4 bg-[#171614] hover:bg-[#2C2A27] text-[#FAF7F2] rounded-[4px] text-xs font-medium inline-flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-60"
-              >
-                <GoogleGlyph />
-                <span>
-                  {loginBusy
-                    ? "Connecting to Google…"
-                    : "Sign in with Google (Creator)"}
-                </span>
-              </button>
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  disabled={loginBusy}
+                  onClick={() => void handleCreatorOAuthSignIn("google")}
+                  className="w-full py-2.5 px-4 bg-[#171614] hover:bg-[#2C2A27] text-[#FAF7F2] rounded-[4px] text-xs font-medium inline-flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-60"
+                >
+                  <GoogleGlyph />
+                  <span>
+                    {loginBusy
+                      ? "Connecting…"
+                      : "Sign in with Google (Creator)"}
+                  </span>
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={loginBusy}
+                    onClick={() => void handleCreatorOAuthSignIn("facebook")}
+                    className="py-2 px-3 bg-[#FFFFFF] hover:bg-[#F2F7FF] border border-[#D5CEC0] hover:border-[#0866FF] text-[#171614] rounded-[4px] text-xs font-medium inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                  >
+                    <span>Meta</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loginBusy}
+                    onClick={() => void handleCreatorOAuthSignIn("github")}
+                    className="py-2 px-3 bg-[#FFFFFF] hover:bg-[#F6F6F5] border border-[#D5CEC0] hover:border-[#171614] text-[#171614] rounded-[4px] text-xs font-medium inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+                  >
+                    <span>GitHub</span>
+                  </button>
+                </div>
+              </div>
 
               <div className="relative flex items-center py-1">
                 <div className="flex-1 border-t border-[#E5DFD3]" />

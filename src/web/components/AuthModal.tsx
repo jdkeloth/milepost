@@ -38,7 +38,7 @@ interface AuthModalProps {
 
 function GoogleGlyph() {
   return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -59,6 +59,51 @@ function GoogleGlyph() {
   );
 }
 
+function MetaGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#0866FF"
+        d="M6.915 4.03c-1.968 0-3.683 1.28-4.871 3.113C.704 9.208 0 11.883 0 14.449c0 .706.07 1.369.21 1.973a6.624 6.624 0 0 0 .265.86 5.297 5.297 0 0 0 .371.761c.696 1.159 1.818 1.927 3.593 1.927 1.497 0 2.633-.671 3.965-2.444.76-1.012 1.144-1.626 2.663-4.32l.756-1.339.186-.325c.061.1.121.196.183.3l2.152 3.595c.724 1.21 1.665 2.556 2.47 3.314 1.046.987 1.992 1.22 3.06 1.22 1.075 0 1.876-.355 2.455-.843a3.743 3.743 0 0 0 .81-.973c.542-.939.861-2.127.861-3.745 0-2.72-.681-5.357-2.084-7.45-1.282-1.912-2.957-2.93-4.716-2.93-1.047 0-2.088.467-3.053 1.308-.652.57-1.257 1.29-1.82 2.05-.69-.875-1.335-1.547-1.958-2.056-1.182-.966-2.315-1.303-3.454-1.303zm10.16 2.053c1.147 0 2.188.758 2.992 1.999 1.132 1.748 1.647 4.195 1.647 6.4 0 1.548-.368 2.9-1.839 2.9-.58 0-1.027-.23-1.664-1.004-.496-.601-1.343-1.878-2.832-4.358l-.617-1.028a44.908 44.908 0 0 0-1.255-1.98c.07-.109.141-.224.211-.327 1.12-1.667 2.118-2.602 3.358-2.602zm-10.201.553c1.265 0 2.058.791 2.675 1.446.307.327.737.871 1.234 1.579l-1.02 1.566c-.757 1.163-1.882 3.017-2.837 4.338-1.191 1.649-1.81 1.817-2.486 1.817-.524 0-1.038-.237-1.383-.794-.263-.426-.464-1.13-.464-2.046 0-2.221.63-4.535 1.66-6.088.454-.687.964-1.226 1.533-1.533a2.264 2.264 0 0 1 1.088-.285z"
+      />
+    </svg>
+  );
+}
+
+function GitHubGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 fill-current" aria-hidden="true">
+      <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+    </svg>
+  );
+}
+
+type SocialOAuthProvider = "google" | "facebook" | "github";
+
+const SOCIAL_PROVIDER_META: Record<
+  SocialOAuthProvider,
+  { label: string; supabaseKey: "google" | "facebook" | "github"; consoleUrl: string; consoleName: string }
+> = {
+  google: {
+    label: "Google",
+    supabaseKey: "google",
+    consoleUrl: "https://console.cloud.google.com/apis/credentials",
+    consoleName: "Google Cloud OAuth",
+  },
+  facebook: {
+    label: "Meta",
+    supabaseKey: "facebook",
+    consoleUrl: "https://developers.facebook.com/apps/",
+    consoleName: "Meta for Developers (Facebook Login)",
+  },
+  github: {
+    label: "GitHub",
+    supabaseKey: "github",
+    consoleUrl: "https://github.com/settings/developers",
+    consoleName: "GitHub OAuth Apps",
+  },
+};
+
 export function AuthModal({
   open,
   initialMode,
@@ -78,9 +123,15 @@ export function AuthModal({
   const [currency, setCurrency] = useState(user?.homeCurrency ?? homeCurrency);
   const [carryGuestData, setCarryGuestData] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
-  const [showGoogleSetupHelp, setShowGoogleSetupHelp] = useState(false);
+  const [socialLoading, setSocialLoading] = useState<SocialOAuthProvider | null>(null);
+  const [enabledProviders, setEnabledProviders] = useState<
+    Record<SocialOAuthProvider, boolean | null>
+  >({
+    google: null,
+    facebook: null,
+    github: null,
+  });
+  const [setupHelpProvider, setSetupHelpProvider] = useState<SocialOAuthProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -97,19 +148,30 @@ export function AuthModal({
       setCurrency(user?.homeCurrency ?? homeCurrency);
       setError(null);
       setNotice(null);
-      setShowGoogleSetupHelp(false);
+      setSetupHelpProvider(null);
 
-      // Probe live Supabase Auth settings so Google Sign-In activates automatically once toggled on
-      // and never redirects to a raw 400 JSON error page while disabled.
+      // Probe live Supabase Auth settings so Google, Meta & GitHub activate automatically
+      // once toggled on — and never redirect to a raw 400 JSON error page while disabled.
       void fetch(`${SUPABASE_URL}/auth/v1/settings`, {
         headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
       })
         .then((r) => (r.ok ? r.json() : null))
-        .then((data: { external?: { google?: boolean } } | null) => {
-          if (data?.external && typeof data.external.google === "boolean") {
-            setGoogleEnabled(data.external.google);
+        .then(
+          (
+            data: { external?: { google?: boolean; facebook?: boolean; github?: boolean } } | null
+          ) => {
+            if (data?.external) {
+              setEnabledProviders({
+                google:
+                  typeof data.external.google === "boolean" ? data.external.google : null,
+                facebook:
+                  typeof data.external.facebook === "boolean" ? data.external.facebook : null,
+                github:
+                  typeof data.external.github === "boolean" ? data.external.github : null,
+              });
+            }
           }
-        })
+        )
         .catch(() => {
           // Leave null so click handler checks again
         });
@@ -127,32 +189,33 @@ export function AuthModal({
           ? "login"
           : mode;
 
-  async function handleGoogleSignIn() {
+  async function handleSocialSignIn(provider: SocialOAuthProvider) {
+    const meta = SOCIAL_PROVIDER_META[provider];
     setError(null);
     setNotice(null);
-    setGoogleLoading(true);
+    setSetupHelpProvider(null);
+    setSocialLoading(provider);
     try {
-      // Live pre-flight check against Supabase Auth settings to prevent raw 400 provider JSON redirect
-      let isEnabled = googleEnabled;
+      let isEnabled = enabledProviders[provider];
       if (isEnabled !== true) {
         const settingsRes = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
           headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
         });
         if (settingsRes.ok) {
           const settingsData = (await settingsRes.json()) as {
-            external?: { google?: boolean };
+            external?: { google?: boolean; facebook?: boolean; github?: boolean };
           };
-          isEnabled = Boolean(settingsData?.external?.google);
-          setGoogleEnabled(isEnabled);
+          isEnabled = Boolean(settingsData?.external?.[meta.supabaseKey]);
+          setEnabledProviders((prev) => ({ ...prev, [provider]: isEnabled }));
         }
       }
 
       if (isEnabled === false) {
-        setShowGoogleSetupHelp(true);
+        setSetupHelpProvider(provider);
         setError(
-          "Google Sign-In is currently switched off in Supabase Auth. Use Email + Password or a One-Click Magic Link below right now, or enable Google OAuth in your Supabase project settings."
+          `${meta.label} Sign-In is ready in Milepost, but still needs to be enabled in Supabase Auth Providers. Use Google, Email + Password, or a Magic Link right now, or turn on ${meta.label} below.`
         );
-        setGoogleLoading(false);
+        setSocialLoading(null);
         return;
       }
 
@@ -164,29 +227,37 @@ export function AuthModal({
       }
 
       const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+      const options: {
+        redirectTo: string;
+        scopes?: string;
+        queryParams?: Record<string, string>;
+      } = { redirectTo: redirectUrl };
+
+      if (provider === "google") {
+        options.queryParams = { access_type: "offline", prompt: "select_account" };
+      } else if (provider === "facebook") {
+        options.scopes = "email,public_profile";
+      } else if (provider === "github") {
+        options.scopes = "read:user user:email";
+      }
+
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: redirectUrl,
-          queryParams: {
-            access_type: "offline",
-            prompt: "select_account",
-          },
-        },
+        provider,
+        options,
       });
       if (oauthErr) {
         throw oauthErr;
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Could not launch Google Sign-In.";
+        err instanceof Error ? err.message : `Could not launch ${meta.label} Sign-In.`;
       setError(
         msg.toLowerCase().includes("provider is not enabled")
-          ? "Google Sign-In needs to be enabled in Supabase Dashboard → Authentication → Providers → Google."
+          ? `${meta.label} Sign-In needs to be enabled in Supabase Dashboard → Authentication → Providers → ${meta.label}.`
           : msg
       );
-      setShowGoogleSetupHelp(true);
-      setGoogleLoading(false);
+      setSetupHelpProvider(provider);
+      setSocialLoading(null);
     }
   }
 
@@ -404,17 +475,28 @@ export function AuthModal({
           {error && (
             <div className="mb-5 px-3.5 py-2.5 text-xs bg-[#F7EBEB] text-[#8E3B3B] border border-[#E5C5C5] rounded-[2px] leading-relaxed space-y-2">
               <p>{error}</p>
-              {showGoogleSetupHelp && (
+              {setupHelpProvider && (
                 <div className="pt-2 border-t border-[#E5C5C5] text-[11px] text-[#5C3A3A] space-y-1">
-                  <p className="font-semibold">Creator activation (2 minutes, no redeploy needed):</p>
+                  <p className="font-semibold">
+                    Creator activation for {SOCIAL_PROVIDER_META[setupHelpProvider].label} (zero redeploy needed):
+                  </p>
                   <p>
-                    1. Add Callback URI in Google Cloud OAuth:{" "}
+                    1. Add Callback URI in{" "}
+                    <a
+                      href={SOCIAL_PROVIDER_META[setupHelpProvider].consoleUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-semibold"
+                    >
+                      {SOCIAL_PROVIDER_META[setupHelpProvider].consoleName} ↗
+                    </a>
+                    :{" "}
                     <code className="bg-white/80 px-1 py-0.5 rounded font-mono text-[10px]">
                       https://iwtnjpcoyciqoultrwrt.supabase.co/auth/v1/callback
                     </code>
                   </p>
                   <p>
-                    2. Enable Google &amp; paste Client ID + Secret in{" "}
+                    2. Enable {SOCIAL_PROVIDER_META[setupHelpProvider].label} &amp; paste Client ID + Secret in{" "}
                     <a
                       href="https://supabase.com/dashboard/project/iwtnjpcoyciqoultrwrt/auth/providers"
                       target="_blank"
@@ -528,20 +610,52 @@ export function AuthModal({
             </form>
           ) : (
             <div className="space-y-5">
-              {/* Continue with Google (Zero Extra Email Services) */}
+              {/* Social OAuth Stack (Google, Meta, GitHub — Matching Quiet Horizon) */}
               {(activeMode === "login" || activeMode === "register") && (
                 <>
-                  <button
-                    type="button"
-                    disabled={googleLoading}
-                    onClick={() => void handleGoogleSignIn()}
-                    className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#FFFFFF] hover:bg-[#FAF9F6] border border-[#CFC9BC] hover:border-[#171614] rounded-[2px] text-xs font-medium text-[#171614] transition cursor-pointer disabled:opacity-50"
-                  >
-                    <GoogleGlyph />
-                    {googleLoading
-                      ? "Connecting to Google..."
-                      : "Continue with Google"}
-                  </button>
+                  <div className="grid grid-cols-1 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={socialLoading !== null}
+                      onClick={() => void handleSocialSignIn("google")}
+                      className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#FFFFFF] hover:bg-[#FAF9F6] border border-[#CFC9BC] hover:border-[#171614] rounded-[3px] text-xs font-semibold text-[#171614] transition cursor-pointer disabled:opacity-50"
+                    >
+                      <GoogleGlyph />
+                      <span>
+                        {socialLoading === "google"
+                          ? "Connecting to Google…"
+                          : "Continue with Google"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={socialLoading !== null}
+                      onClick={() => void handleSocialSignIn("facebook")}
+                      className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#FFFFFF] hover:bg-[#F2F7FF] border border-[#CFC9BC] hover:border-[#0866FF] rounded-[3px] text-xs font-semibold text-[#171614] transition cursor-pointer disabled:opacity-50"
+                    >
+                      <MetaGlyph />
+                      <span>
+                        {socialLoading === "facebook"
+                          ? "Connecting to Meta…"
+                          : "Continue with Meta"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={socialLoading !== null}
+                      onClick={() => void handleSocialSignIn("github")}
+                      className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#FFFFFF] hover:bg-[#F6F6F5] border border-[#CFC9BC] hover:border-[#171614] rounded-[3px] text-xs font-semibold text-[#171614] transition cursor-pointer disabled:opacity-50"
+                    >
+                      <GitHubGlyph />
+                      <span>
+                        {socialLoading === "github"
+                          ? "Connecting to GitHub…"
+                          : "Continue with GitHub"}
+                      </span>
+                    </button>
+                  </div>
 
                   <div className="relative flex items-center py-0.5">
                     <div className="flex-grow border-t border-[#E3DFD6]" />

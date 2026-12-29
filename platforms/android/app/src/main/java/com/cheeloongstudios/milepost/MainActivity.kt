@@ -48,7 +48,11 @@ class MainActivity : AppCompatActivity() {
         "supabase.co",
         "accounts.google.com",
         "googleusercontent.com",
-        "gstatic.com"
+        "gstatic.com",
+        "facebook.com",
+        "fbcdn.net",
+        "meta.com",
+        "github.com"
     )
 
     private lateinit var rootLayout: LinearLayout

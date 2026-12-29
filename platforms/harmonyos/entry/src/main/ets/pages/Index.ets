@@ -19,7 +19,11 @@ const ALLOWED_HOSTS: Array<string> = [
   'supabase.co',
   'accounts.google.com',
   'googleusercontent.com',
-  'gstatic.com'
+  'gstatic.com',
+  'facebook.com',
+  'fbcdn.net',
+  'meta.com',
+  'github.com'
 ];
 
 @Entry

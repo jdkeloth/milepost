@@ -20,7 +20,11 @@ public final class MilepostWebController: NSObject, ObservableObject {
         "supabase.co",
         "accounts.google.com",
         "googleusercontent.com",
-        "gstatic.com"
+        "gstatic.com",
+        "facebook.com",
+        "fbcdn.net",
+        "meta.com",
+        "github.com"
     ]
 
     public override init() {
