@@ -1,14 +1,34 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { mapIsoToCountryCode } from "../shared/countries.ts";
+import { inspectMilepostShield } from "./cl-shield.ts";
 
 const SUPABASE_URL = "https://iwtnjpcoyciqoultrwrt.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3jMZgputc1RwemlYaDNafQ_Y-OqrXYf";
 const MERIDIAN_APP_KEY = "milepost";
 const MERIDIAN_INGEST_KEY = "mrd_0PsqCbhPPT_jXMasSXmFrWSG";
 const MERIDIAN_ORIGIN = "https://clappstudios-meridian.clappstudio.workers.dev";
+const MILEPOST_CSP =
+  "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' https://clappstudios-meridian.clappstudio.workers.dev https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://iwtnjpcoyciqoultrwrt.supabase.co https://*.supabase.co https://clappstudios-meridian.clappstudio.workers.dev https://www.google-analytics.com https://analytics.google.com https://www.googletagmanager.com https://googleads.g.doubleclick.net; frame-src 'self' https://accounts.google.com https://www.googletagmanager.com; base-uri 'self'; form-action 'self' https://accounts.google.com https://iwtnjpcoyciqoultrwrt.supabase.co; frame-ancestors 'none';";
 
 const app = new Hono<{ Bindings: Env }>();
+
+// Chee Loong CyberShield Edge Defense Middleware (WAF, Headers, Rate Limiting, DEFCON Lockdown)
+app.use("*", async (c, next) => {
+  const shield = await inspectMilepostShield(c.req.raw, c.env.MERIDIAN, c.executionCtx, {
+    appKey: MERIDIAN_APP_KEY,
+    ingestKey: MERIDIAN_INGEST_KEY,
+    csp: MILEPOST_CSP,
+    maxBodyBytes: 6 * 1024 * 1024,
+  });
+  if (shield.blockedResponse) {
+    return shield.blockedResponse;
+  }
+  await next();
+  for (const [k, v] of Object.entries(shield.securityHeaders)) {
+    c.res.headers.set(k, v);
+  }
+});
 
 async function buildMilepostMeridianManifest(): Promise<Record<string, unknown>> {
   const platforms = new Set<string>(["web"]);
@@ -1432,6 +1452,19 @@ app.post("/api/admin/ai-coder/apply", async (c) => {
   );
 
   return c.json({ ok: true, status: nextStatus });
+});
+
+// Serve Static SPA Assets with CyberShield security headers for all non-API routes
+app.all("*", async (c) => {
+  if (c.env.ASSETS) {
+    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+    return new Response(assetRes.body, {
+      status: assetRes.status,
+      statusText: assetRes.statusText,
+      headers: new Headers(assetRes.headers),
+    });
+  }
+  return c.notFound();
 });
 
 export default app;
