@@ -34,6 +34,7 @@ export default defineConfig({
         "/in/*",
         "/global",
         "/global/*",
+        "/data-deletion",
         "/api/*",
         "/.well-known/*",
         "/.env",

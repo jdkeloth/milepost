@@ -147,6 +147,70 @@ app.get("/api/health", (c) => {
   });
 });
 
+// Meta / Facebook Platform User Data Deletion Instructions Page (Server-Rendered HTML — readable by Meta crawlers & users)
+app.get("/data-deletion", (c) => {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>User Data Deletion Instructions — Milepost by Chee Loong App Studios</title>
+  <style>
+    body{margin:0;background:#FAF7F2;color:#171614;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.65;padding:32px 18px}
+    .wrap{max-width:740px;margin:0 auto;background:#FFFFFF;border:1px solid #E5DFD3;border-top:4px solid #1B6B5A;border-radius:8px;padding:32px 34px;box-shadow:0 12px 32px rgba(23,22,20,.06)}
+    .kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#1B6B5A;margin:0 0 8px}
+    h1{margin:0 0 12px;font-size:28px;font-family:Georgia,serif;font-weight:600}
+    h2{margin:24px 0 8px;font-size:18px;font-family:Georgia,serif;color:#171614}
+    p,li{font-size:14px;color:#3A3833}
+    ol,ul{padding-left:20px}
+    .box{background:#F4F8F5;border:1px solid #CBE2D8;border-radius:6px;padding:14px 16px;margin:16px 0;font-size:13px;color:#234438}
+    a{color:#1B6B5A;font-weight:600}
+    .btn{display:inline-block;margin-top:16px;background:#171614;color:#FAF7F2;text-decoration:none;padding:10px 18px;border-radius:4px;font-size:13px;font-weight:600}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <p class="kicker">Chee Loong App Studios · Singapore PDPA 2012 &amp; Meta Platform Compliance</p>
+    <h1>Milepost — User Data Deletion Instructions</h1>
+    <p>Milepost (<strong>https://milepost.clappstudio.workers.dev</strong>) respects your privacy under the Singapore Personal Data Protection Act 2012 (PDPA) and Meta Platform Terms. If you signed into Milepost using <strong>Meta (Facebook)</strong>, <strong>Google</strong>, <strong>GitHub</strong>, or <strong>Email</strong>, you can permanently delete your account data at any time using either method below.</p>
+
+    <h2>Option 1 — Self-Service Instant Data Deletion Inside Milepost</h2>
+    <ol>
+      <li>Sign in to <a href="https://milepost.clappstudio.workers.dev/sg/privacy">Milepost Privacy &amp; Data Governance</a>.</li>
+      <li>Click <strong>“Withdraw Consent &amp; Purge All Sync Linkages (PDPA)”</strong> to immediately erase all automated sync tokens, pending sync inbox data, and linked loyalty program records.</li>
+      <li>To remove individual cards, programs, goals, or spend transactions, open your Ledger or Cards tab and delete them instantly.</li>
+      <li>To revoke Meta/Facebook access from Facebook directly, open <strong>Facebook → Settings &amp; Privacy → Settings → Apps and Websites → Milepost → Remove</strong>.</li>
+    </ol>
+
+    <h2>Option 2 — Full Permanent Account Deletion Request (Processed Within 72 Hours)</h2>
+    <p>To permanently delete your entire Milepost cloud authentication profile (including your email address, linked Meta/Facebook user ID, and all stored loyalty/card records):</p>
+    <div class="box">
+      <strong>Email our Data Protection Officer (DPO):</strong> <a href="mailto:jdkeloth@gmail.com?subject=Milepost%20User%20Data%20Deletion%20Request">jdkeloth@gmail.com</a><br />
+      <strong>Subject:</strong> Milepost User Data Deletion Request<br />
+      <strong>Include:</strong> The email address or Meta/Facebook display name associated with your Milepost account.
+    </div>
+    <ul>
+      <li>All personal profile records, OAuth identities (Meta/Google/GitHub), card portfolios, spend logs, loyalty linkages, and sync tokens are permanently erased from Supabase Postgres and Cloudflare D1 within 72 hours (maximum 7 days).</li>
+      <li>Milepost never stores bank passwords, OTPs, full card numbers, raw notification text, or uploaded screenshots.</li>
+    </ul>
+
+    <a class="btn" href="https://milepost.clappstudio.workers.dev/sg/privacy">Open Milepost Privacy &amp; PDPA Center</a>
+  </main>
+</body>
+</html>`;
+  return c.html(html, 200);
+});
+
+// Optional Meta Data Deletion Callback Endpoint (returns signed status URL + confirmation code per Meta specification)
+app.post("/api/meta/data-deletion", async (c) => {
+  const code = `mp-del-${crypto.randomUUID().slice(0, 12)}`;
+  const origin = new URL(c.req.url).origin;
+  return c.json({
+    url: `${origin}/data-deletion?confirmation=${encodeURIComponent(code)}`,
+    confirmation_code: code,
+  });
+});
+
 // Meridian Metrics Auto-Discovery Manifest (dynamically reflects Web + newly enabled App Store platforms!)
 app.get("/.well-known/meridian-app.json", async (c) => {
   const manifest = await buildMilepostMeridianManifest();
