@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Cloud, CloudOff, Crown, Globe2, Languages, LogIn, Menu, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Cloud, CloudOff, Crown, Globe2, Languages, LogIn, Menu, UserCircle2, X } from "lucide-react";
 import type {
   LoyaltyProgram,
   ProgramAccountLink,
@@ -41,12 +41,16 @@ import {
   fetchMergedCatalog,
   fetchPendingSyncInbox,
   fetchProgramLinksRemote,
+  isGuestWorkspaceCustomized,
   loadGuestCurrency,
   loadGuestProgramLinks,
   loadGuestWorkspace,
   loadOrSeedWorkspace,
+  loadSavedCountryPreference,
+  markGuestWorkspaceCustomized,
   markOnboardingCompleted,
   recordWebAppVisit,
+  saveCountryPreference,
   saveGuestCurrency,
   saveGuestProgramLinks,
   saveGuestWorkspace,
@@ -163,16 +167,20 @@ function buildRoutePath(country: CountryCode, route: AppRoute): string {
 
 export function App() {
   const initialParsed = parseLocation(window.location.pathname);
-  const [countryCode, setCountryCode] = useState<CountryCode>(
-    initialParsed.country ?? "sg"
-  );
+  const initialSavedCountry = loadSavedCountryPreference();
+  const initialCountry: CountryCode =
+    initialParsed.country ??
+    (isValidCountryCode(initialSavedCountry) ? initialSavedCountry : "sg");
+
+  const [countryCode, setCountryCode] = useState<CountryCode>(initialCountry);
+  const countryCodeRef = useRef<CountryCode>(initialCountry);
   const [route, setRoute] = useState<AppRoute>(initialParsed.route);
   const [routeLoading, setRouteLoading] = useState(false);
 
   const [language, setLanguage] = useState<LanguageCode>(() => {
     try {
       const saved = localStorage.getItem("milepost_lang_v1") as LanguageCode | null;
-      const cfg = COUNTRIES[initialParsed.country ?? "sg"];
+      const cfg = COUNTRIES[initialCountry];
       if (saved && cfg.languages.includes(saved)) return saved;
       return cfg.defaultLanguage;
     } catch {
@@ -187,19 +195,32 @@ export function App() {
   const [catalogPrograms, setCatalogPrograms] = useState<ProgramPreset[]>(PROGRAM_PRESETS);
 
   const [homeCurrency, setHomeCurrency] = useState<string>(() => {
+    if (initialParsed.country && initialParsed.country !== "global") {
+      return COUNTRIES[initialParsed.country].currency;
+    }
     const saved = loadGuestCurrency();
     if (saved) return saved;
-    return COUNTRIES[initialParsed.country ?? "sg"].currency;
+    return COUNTRIES[initialCountry].currency;
   });
-  const [workspace, setWorkspace] = useState<WorkspaceState>(
-    () => loadGuestWorkspace() ?? createDemoWorkspace(initialParsed.country ?? "sg")
-  );
+  const [workspace, setWorkspace] = useState<WorkspaceState>(() => {
+    if (isGuestWorkspaceCustomized()) {
+      return loadGuestWorkspace() ?? createDemoWorkspace(initialCountry);
+    }
+    return createDemoWorkspace(initialCountry);
+  });
   const [programLinks, setProgramLinks] = useState<ProgramAccountLink[]>(
     () => loadGuestProgramLinks()
   );
   const [syncTarget, setSyncTarget] = useState<SyncTargetProgram | null>(null);
-  const [guestSandboxMode, setGuestSandboxMode] = useState(false);
+  const [guestSandboxMode, setGuestSandboxMode] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem("milepost_guest_sandbox_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const [onboardingModalOpen, setOnboardingModalOpen] = useState(false);
   const [onboardingIsFirstTime, setOnboardingIsFirstTime] = useState(false);
   const [runtimePatches, setRuntimePatches] = useState<AiCodePatchItem[]>([]);
@@ -209,6 +230,44 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>("register");
+
+  useEffect(() => {
+    countryCodeRef.current = countryCode;
+  }, [countryCode]);
+
+  useEffect(() => {
+    try {
+      if (guestSandboxMode) {
+        sessionStorage.setItem("milepost_guest_sandbox_v1", "1");
+      } else {
+        sessionStorage.removeItem("milepost_guest_sandbox_v1");
+      }
+    } catch {
+      // Ignore
+    }
+  }, [guestSandboxMode]);
+
+  // Close top-right Menu on outside click or Escape key
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handlePointerDown(e: MouseEvent) {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(e.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const countryConfig = COUNTRIES[countryCode];
   const countryPrefix = `/${countryCode}`;
@@ -249,6 +308,9 @@ export function App() {
   const handleSwitchCountry = useCallback(
     (nextCountry: CountryCode) => {
       const cfg = COUNTRIES[nextCountry];
+      setMenuOpen(false);
+      saveCountryPreference(nextCountry);
+
       if (!cfg.languages.includes(language)) {
         setLanguage(cfg.defaultLanguage);
         try {
@@ -257,19 +319,29 @@ export function App() {
           // Ignore
         }
       }
+
       if (!user) {
-        setHomeCurrency(cfg.currency);
-        if (!loadGuestWorkspace()) {
-          setWorkspace(createDemoWorkspace(nextCountry));
+        saveGuestCurrency(cfg.currency);
+        if (!isGuestWorkspaceCustomized()) {
+          saveGuestWorkspace(createDemoWorkspace(nextCountry));
         }
       }
+
       const nextRoute: AppRoute =
-        route.page === "card" || route.page === "brand" || route.page === "entry" || route.page === "goal"
+        route.page === "card" ||
+        route.page === "brand" ||
+        route.page === "entry" ||
+        route.page === "goal"
           ? { page: "cards" }
           : route;
-      navigateHref(buildRoutePath(nextCountry, nextRoute));
+
+      const targetPath = buildRoutePath(nextCountry, nextRoute);
+      const search = window.location.search || "";
+      // Reload cleanly to the chosen geo-location URL so currency, language,
+      // regional cards, holiday theme, and Best Card rankings load fresh for that country.
+      window.location.assign(`${targetPath}${search}`);
     },
-    [language, navigateHref, route, user]
+    [language, route, user]
   );
 
   function handleSwitchLanguage(nextLang: LanguageCode) {
@@ -361,10 +433,23 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Edge geolocation redirect on bare "/"
+  // Edge geolocation redirect on bare "/" (respects user's saved country preference first)
   useEffect(() => {
     const parsed = parseLocation(window.location.pathname);
     if (parsed.country) return;
+
+    const savedPref = loadSavedCountryPreference();
+    if (isValidCountryCode(savedPref)) {
+      const cfg = COUNTRIES[savedPref];
+      setCountryCode(savedPref);
+      setLanguage((prev) => (cfg.languages.includes(prev) ? prev : cfg.defaultLanguage));
+      if (!isGuestWorkspaceCustomized()) {
+        setHomeCurrency(cfg.currency);
+        setWorkspace(createDemoWorkspace(savedPref));
+      }
+      window.history.replaceState({}, "", `${buildRoutePath(savedPref, parsed.route)}${window.location.search}`);
+      return;
+    }
 
     let active = true;
     async function detectGeo() {
@@ -378,13 +463,13 @@ export function App() {
         const cfg = COUNTRIES[detected];
         setCountryCode(detected);
         setLanguage(cfg.defaultLanguage);
-        if (!loadGuestWorkspace()) {
+        if (!isGuestWorkspaceCustomized()) {
           setHomeCurrency(cfg.currency);
           setWorkspace(createDemoWorkspace(detected));
         }
-        window.history.replaceState({}, "", buildRoutePath(detected, parsed.route));
+        window.history.replaceState({}, "", `${buildRoutePath(detected, parsed.route)}${window.location.search}`);
       } catch {
-        window.history.replaceState({}, "", buildRoutePath("global", parsed.route));
+        window.history.replaceState({}, "", `${buildRoutePath("global", parsed.route)}${window.location.search}`);
       }
     }
     void detectGeo();
@@ -499,10 +584,13 @@ export function App() {
       } else if (event === "SIGNED_OUT") {
         setUser(null);
         setIsCreator(false);
-        const guest = loadGuestWorkspace() ?? createDemoWorkspace(countryCode);
+        const activeCountry = countryCodeRef.current;
+        const guest = isGuestWorkspaceCustomized()
+          ? loadGuestWorkspace() ?? createDemoWorkspace(activeCountry)
+          : createDemoWorkspace(activeCountry);
         setWorkspace(guest);
         setProgramLinks(loadGuestProgramLinks());
-        setHomeCurrency(loadGuestCurrency() || COUNTRIES[countryCode].currency);
+        setHomeCurrency(loadGuestCurrency() || COUNTRIES[activeCountry].currency);
       }
     });
 
@@ -510,7 +598,7 @@ export function App() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [countryCode]);
+  }, []);
 
   useEffect(() => {
     if (!authReady || user) return;
@@ -687,6 +775,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       const localTx: RewardTransaction = {
         ...tx,
         id: `tx-${crypto.randomUUID()}`,
@@ -714,6 +803,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       setWorkspace((prev) => ({
         ...prev,
         transactions: prev.transactions.filter((t) => t.id !== id),
@@ -732,6 +822,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       setWorkspace((prev) => ({ ...prev, transactions: [] }));
     }
   }
@@ -753,6 +844,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       const localProg: LoyaltyProgram = {
         ...p,
         id: `prog-${crypto.randomUUID()}`,
@@ -786,6 +878,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       setWorkspace((prev) => ({
         ...prev,
         programs: prev.programs.map((item) =>
@@ -817,6 +910,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       setWorkspace((prev) => {
         const removedCardIds = new Set(
           prev.cards.filter((c) => c.programId === id).map((c) => c.id)
@@ -844,6 +938,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       const localCard: RewardCard = {
         ...c,
         id: `card-${crypto.randomUUID()}`,
@@ -1172,8 +1267,14 @@ export function App() {
       }
 
       setHomeCurrency(result.homeCurrency);
+      saveCountryPreference(result.countryCode);
       if (result.countryCode !== countryCode) {
         setCountryCode(result.countryCode);
+        window.history.replaceState(
+          {},
+          "",
+          `${buildRoutePath(result.countryCode, route)}${window.location.search}`
+        );
       }
 
       if (user) {
@@ -1224,6 +1325,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       setWorkspace((prev) => ({
         ...prev,
         cards: prev.cards.filter((c) => c.id !== id),
@@ -1243,6 +1345,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       const localGoal: RedemptionGoal = {
         ...goal,
         id: `goal-${crypto.randomUUID()}`,
@@ -1265,6 +1368,7 @@ export function App() {
         setSyncing(false);
       }
     } else {
+      markGuestWorkspaceCustomized();
       setWorkspace((prev) => ({
         ...prev,
         goals: prev.goals.filter((g) => g.id !== id),
@@ -1412,9 +1516,9 @@ export function App() {
           <style key={p.id}>{String(p.livePayload.css)}</style>
         ))}
 
-      {/* Editorial Masthead Navigation (Real <a> Page Links — hidden inside unified native mobile shells) */}
-      <header className="mp-web-only-chrome sticky top-0 z-30 bg-[#FAF7F2]/94 backdrop-blur-md border-b border-[#E5DFD3]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 sm:h-[74px] flex items-center justify-between gap-2.5">
+      {/* Tidy Editorial Masthead — Creator Studio, Logged-In Name & Unified Top-Right Menu */}
+      <header className="mp-web-only-chrome sticky top-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#DDD5C7]">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 sm:h-[74px] flex items-center justify-between gap-3">
           <PageLink
             href={countryPrefix}
             onNavigateHref={navigateHref}
@@ -1423,73 +1527,19 @@ export function App() {
             <BrandLockup size="md" showTagline tagline={strings.tagline} />
           </PageLink>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden xl:flex items-center gap-4"
-          >
-            {NAV_ITEMS.map((item) => {
-              const active = activeNavKey === item.id;
-              return (
-                <PageLink
-                  key={item.id}
-                  href={item.href}
-                  onNavigateHref={navigateHref}
-                  className={`py-2 text-[11px] uppercase tracking-[0.11em] transition border-b-2 whitespace-nowrap ${
-                    active
-                      ? "border-[#C85A32] text-[#171614] font-semibold"
-                      : "border-transparent text-[#5C5850] hover:text-[#171614]"
-                  }`}
-                >
-                  {item.label}
-                </PageLink>
-              );
-            })}
-          </nav>
-
-          {/* Right Controls */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="hidden md:flex items-center bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-2 py-1">
-              <Globe2 className="w-3.5 h-3.5 text-[#C85A32] mr-1 shrink-0" strokeWidth={1.7} />
-              <select
-                aria-label={strings.countryLabel}
-                value={countryCode}
-                onChange={(e) => handleSwitchCountry(e.target.value as CountryCode)}
-                className="text-[11px] font-medium text-[#171614] bg-transparent focus:outline-none cursor-pointer max-w-[118px]"
-              >
-                {COUNTRY_LIST.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name} (/{c.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {countryConfig.languages.length > 1 && (
-              <div className="hidden md:flex items-center bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-2 py-1">
-                <Languages className="w-3.5 h-3.5 text-[#1B6B5A] mr-1 shrink-0" strokeWidth={1.7} />
-                <select
-                  aria-label={strings.languageLabel}
-                  value={language}
-                  onChange={(e) => handleSwitchLanguage(e.target.value as LanguageCode)}
-                  className="text-[11px] font-medium text-[#171614] bg-transparent focus:outline-none cursor-pointer max-w-[92px]"
-                >
-                  {countryConfig.languages.map((code) => (
-                    <option key={code} value={code}>
-                      {LANGUAGES[code].nativeLabel}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
+          {/* Right Controls: Creator Studio + Logged-In Name (or Log In) + Top-Right Menu */}
+          <div className="flex items-center gap-2 shrink-0" ref={menuContainerRef}>
             {isCreator && (
               <PageLink
                 href={`${countryPrefix}/creator`}
-                onNavigateHref={navigateHref}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#171614] hover:bg-[#C85A32] text-[#DFB878] hover:text-white rounded-[3px] text-[11px] font-medium transition cursor-pointer"
+                onNavigateHref={(href) => {
+                  setMenuOpen(false);
+                  navigateHref(href);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#11100E] hover:bg-[#B8471E] text-[#DFB878] hover:text-white rounded-[4px] text-xs font-bold transition cursor-pointer whitespace-nowrap"
               >
-                <Crown className="w-3.5 h-3.5" strokeWidth={1.8} />
-                <span className="hidden xl:inline">{strings.creatorStudio}</span>
+                <Crown className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                <span className="hidden sm:inline">{strings.creatorStudio}</span>
               </PageLink>
             )}
 
@@ -1497,59 +1547,79 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
+                  setMenuOpen(false);
                   setAuthModalMode("account");
                   setAuthModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 border border-[#D5CEC0] hover:border-[#171614] bg-[#FFFFFF] rounded-[3px] transition cursor-pointer"
+                className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 border border-[#CEC7B9] hover:border-[#11100E] bg-[#FFFFFF] rounded-[4px] transition cursor-pointer"
               >
                 <Cloud
-                  className={`w-3.5 h-3.5 ${
-                    syncing ? "text-[#C85A32] animate-pulse" : "text-[#1B6B5A]"
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    syncing ? "text-[#B8471E] animate-pulse" : "text-[#135A4B]"
                   }`}
-                  strokeWidth={1.8}
+                  strokeWidth={2}
                 />
-                <span className="text-xs font-medium text-[#171614] max-w-[90px] truncate">
+                <span className="text-xs font-bold text-[#11100E] max-w-[110px] sm:max-w-[140px] truncate">
                   {user.displayName}
                 </span>
-                <span className="w-6 h-6 rounded-full bg-[#C85A32] text-[#FFFFFF] text-[11px] font-semibold flex items-center justify-center">
+                <span className="w-6 h-6 rounded-full bg-[#B8471E] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center shrink-0">
                   {user.displayName.charAt(0).toUpperCase()}
                 </span>
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 relative">
-                {/* Menu Button with Log In Right Next to It (Pre-Login UX) */}
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen((v) => !v)}
-                  aria-expanded={menuOpen}
-                  aria-label="Open navigation menu"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#FFFFFF] border border-[#D5CEC0] hover:border-[#171614] text-[#171614] rounded-[4px] transition cursor-pointer whitespace-nowrap"
-                >
-                  {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-                  <span>Menu</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setAuthModalMode("login");
-                    setAuthModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#171614] hover:bg-[#C85A32] text-[#FAF7F2] rounded-[4px] transition cursor-pointer whitespace-nowrap"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Log In</span>
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setAuthModalMode("login");
+                  setAuthModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-[#11100E] hover:bg-[#B8471E] text-[#FAF7F2] rounded-[4px] transition cursor-pointer whitespace-nowrap"
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                <span>Log In</span>
+              </button>
+            )}
 
-                {/* Pre-Login Editorial Dropdown Menu */}
-                {menuOpen && (
-                  <div className="absolute right-0 top-[calc(100%+8px)] w-64 bg-[#FFFFFF] border border-[#DDD6C8] rounded-[8px] shadow-xl py-2 z-50">
-                    <div className="px-4 py-2 border-b border-[#F1ECE3]">
-                      <p className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[#8B867C]">
-                        Explore Milepost
-                      </p>
-                    </div>
-                    <div className="py-1">
+            {/* Unified Top-Right Menu Trigger & Panel (All Pages + Country/Region + Language) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-label="Open navigation menu"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border rounded-[4px] transition cursor-pointer whitespace-nowrap ${
+                  menuOpen
+                    ? "bg-[#11100E] border-[#11100E] text-[#FAF7F2]"
+                    : "bg-[#FFFFFF] border-[#CEC7B9] hover:border-[#11100E] text-[#11100E]"
+                }`}
+              >
+                {menuOpen ? (
+                  <X className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                ) : (
+                  <Menu className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+                )}
+                <span>Menu</span>
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Milepost Menu"
+                  className="absolute right-0 top-[calc(100%+10px)] w-[300px] sm:w-[330px] max-w-[calc(100vw-2rem)] bg-[#FFFFFF] border border-[#CEC7B9] rounded-[10px] shadow-[0_20px_50px_rgba(17,16,14,0.18)] overflow-hidden z-50"
+                >
+                  {/* Navigation Links */}
+                  <div className="px-4 py-2.5 bg-[#FAF7F2] border-b border-[#E5DFD3] flex items-center justify-between">
+                    <p className="text-[11px] uppercase tracking-[0.14em] font-bold text-[#262420]">
+                      Navigation
+                    </p>
+                    <span className="font-mono text-[11px] font-bold text-[#135A4B]">
+                      {countryConfig.name} (/{countryCode})
+                    </span>
+                  </div>
+
+                  <div className="py-1.5">
+                    {!user && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1557,11 +1627,19 @@ export function App() {
                           setGuestSandboxMode(false);
                           navigateHref(countryPrefix);
                         }}
-                        className="w-full text-left px-4 py-2 text-xs text-[#171614] hover:bg-[#FAF7F2] hover:text-[#C85A32] transition cursor-pointer"
+                        className={`w-full text-left px-4 py-2.5 text-sm font-bold transition cursor-pointer flex items-center justify-between ${
+                          route.page === "ledger" && !guestSandboxMode
+                            ? "bg-[#FAF7F2] text-[#B8471E] border-l-[3px] border-[#B8471E]"
+                            : "text-[#11100E] hover:bg-[#FAF7F2] hover:text-[#B8471E]"
+                        }`}
                       >
-                        App Overview (Home)
+                        <span>App Overview (Home)</span>
                       </button>
-                      {NAV_ITEMS.filter((i) => i.id !== "ledger").map((item) => (
+                    )}
+
+                    {NAV_ITEMS.filter((item) => user || guestSandboxMode || item.id !== "ledger").map((item) => {
+                      const active = activeNavKey === item.id;
+                      return (
                         <button
                           key={item.id}
                           type="button"
@@ -1569,11 +1647,38 @@ export function App() {
                             setMenuOpen(false);
                             navigateHref(item.href);
                           }}
-                          className="w-full text-left px-4 py-2 text-xs text-[#171614] hover:bg-[#FAF7F2] hover:text-[#C85A32] transition cursor-pointer"
+                          className={`w-full text-left px-4 py-2.5 text-sm font-bold transition cursor-pointer flex items-center justify-between ${
+                            active
+                              ? "bg-[#FAF7F2] text-[#B8471E] border-l-[3px] border-[#B8471E]"
+                              : "text-[#11100E] hover:bg-[#FAF7F2] hover:text-[#B8471E]"
+                          }`}
                         >
-                          {item.label}
+                          <span>{item.label}</span>
+                          {active && (
+                            <span className="text-[11px] font-mono font-bold text-[#B8471E]">
+                              Active
+                            </span>
+                          )}
                         </button>
-                      ))}
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        navigateHref(`${countryPrefix}/privacy`);
+                      }}
+                      className={`w-full text-left px-4 py-2.5 text-sm font-bold transition cursor-pointer flex items-center justify-between ${
+                        route.page === "privacy"
+                          ? "bg-[#FAF7F2] text-[#B8471E] border-l-[3px] border-[#B8471E]"
+                          : "text-[#11100E] hover:bg-[#FAF7F2] hover:text-[#B8471E]"
+                      }`}
+                    >
+                      <span>{strings.navPrivacy}</span>
+                    </button>
+
+                    {!user && !guestSandboxMode && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1581,90 +1686,130 @@ export function App() {
                           setGuestSandboxMode(true);
                           navigateHref(countryPrefix);
                         }}
-                        className="w-full text-left px-4 py-2 text-xs font-medium text-[#1B6B5A] hover:bg-[#F4F8F5] transition cursor-pointer"
+                        className="w-full text-left px-4 py-2.5 text-sm font-bold text-[#135A4B] hover:bg-[#E8F4F0] transition cursor-pointer"
                       >
                         Preview Interactive Sandbox →
                       </button>
-                    </div>
-                    <div className="px-3 pt-2 pb-1 border-t border-[#F1ECE3] flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setAuthModalMode("login");
-                          setAuthModalOpen(true);
-                        }}
-                        className="flex-1 mp-btn-secondary text-xs py-1.5 justify-center cursor-pointer"
-                      >
-                        Log In
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setAuthModalMode("register");
-                          setAuthModalOpen(true);
-                        }}
-                        className="flex-1 mp-btn-accent text-xs py-1.5 justify-center cursor-pointer"
-                      >
-                        Sign Up
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+                    )}
 
-        {/* Mobile Nav + Country/Language Bar */}
-        <div className="xl:hidden border-t border-[#E5DFD3] px-4 flex items-center justify-between gap-3 overflow-x-auto">
-          <div className="flex items-center gap-4">
-            {NAV_ITEMS.map((item) => {
-              const active = activeNavKey === item.id;
-              return (
-                <PageLink
-                  key={item.id}
-                  href={item.href}
-                  onNavigateHref={navigateHref}
-                  className={`py-3 text-[11px] uppercase tracking-[0.1em] whitespace-nowrap border-b-2 transition ${
-                    active
-                      ? "border-[#C85A32] text-[#171614] font-semibold"
-                      : "border-transparent text-[#5C5850]"
-                  }`}
-                >
-                  {item.label}
-                </PageLink>
-              );
-            })}
-          </div>
-          <div className="flex sm:hidden items-center gap-1.5 shrink-0 py-1.5">
-            <select
-              aria-label={strings.countryLabel}
-              value={countryCode}
-              onChange={(e) => handleSwitchCountry(e.target.value as CountryCode)}
-              className="text-[11px] bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-1.5 py-1"
-            >
-              {COUNTRY_LIST.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code.toUpperCase()}
-                </option>
-              ))}
-            </select>
-            {countryConfig.languages.length > 1 && (
-              <select
-                aria-label={strings.languageLabel}
-                value={language}
-                onChange={(e) => handleSwitchLanguage(e.target.value as LanguageCode)}
-                className="text-[11px] bg-[#FFFFFF] border border-[#DDD7CB] rounded-[3px] px-1.5 py-1"
-              >
-                {countryConfig.languages.map((code) => (
-                  <option key={code} value={code}>
-                    {LANGUAGES[code].nativeLabel}
-                  </option>
-                ))}
-              </select>
-            )}
+                    {isCreator && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          navigateHref(`${countryPrefix}/creator`);
+                        }}
+                        className={`w-full text-left px-4 py-2.5 text-sm font-bold transition cursor-pointer flex items-center gap-2 ${
+                          route.page === "creator"
+                            ? "bg-[#11100E] text-[#DFB878]"
+                            : "text-[#9A560E] hover:bg-[#FBF1DF]"
+                        }`}
+                      >
+                        <Crown className="w-4 h-4 shrink-0" strokeWidth={2} />
+                        <span>{strings.creatorStudio}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Country / Region & Language Controls Inside Top-Right Menu */}
+                  <div className="px-4 py-3.5 bg-[#FAF7F2] border-t border-[#E5DFD3] space-y-3">
+                    <div>
+                      <label
+                        htmlFor="mp-menu-country"
+                        className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#262420] mb-1.5"
+                      >
+                        <Globe2 className="w-3.5 h-3.5 text-[#B8471E]" strokeWidth={2} />
+                        <span>Country / Region</span>
+                      </label>
+                      <select
+                        id="mp-menu-country"
+                        aria-label={strings.countryLabel}
+                        value={countryCode}
+                        onChange={(e) => handleSwitchCountry(e.target.value as CountryCode)}
+                        className="w-full bg-[#FFFFFF] border border-[#CEC7B9] rounded-[5px] px-2.5 py-2 text-xs font-bold text-[#11100E] focus:outline-none focus:border-[#B8471E] cursor-pointer"
+                      >
+                        {COUNTRY_LIST.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name} ({c.currency} · /{c.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {countryConfig.languages.length > 1 && (
+                      <div>
+                        <label
+                          htmlFor="mp-menu-lang"
+                          className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#262420] mb-1.5"
+                        >
+                          <Languages className="w-3.5 h-3.5 text-[#135A4B]" strokeWidth={2} />
+                          <span>{strings.languageLabel}</span>
+                        </label>
+                        <select
+                          id="mp-menu-lang"
+                          aria-label={strings.languageLabel}
+                          value={language}
+                          onChange={(e) => {
+                            handleSwitchLanguage(e.target.value as LanguageCode);
+                            setMenuOpen(false);
+                          }}
+                          className="w-full bg-[#FFFFFF] border border-[#CEC7B9] rounded-[5px] px-2.5 py-2 text-xs font-bold text-[#11100E] focus:outline-none focus:border-[#135A4B] cursor-pointer"
+                        >
+                          {countryConfig.languages.map((code) => (
+                            <option key={code} value={code}>
+                              {LANGUAGES[code].nativeLabel}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Account Actions Footer */}
+                  <div className="px-4 py-3 border-t border-[#E5DFD3] bg-[#FFFFFF]">
+                    {user ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setAuthModalMode("account");
+                          setAuthModalOpen(true);
+                        }}
+                        className="w-full mp-btn-secondary text-xs py-2 justify-center"
+                      >
+                        <UserCircle2 className="w-4 h-4 shrink-0" />
+                        <span>Account ({user.displayName})</span>
+                      </button>
+                    ) : (
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setAuthModalMode("login");
+                            setAuthModalOpen(true);
+                          }}
+                          className="flex-1 mp-btn-secondary text-xs py-2 justify-center"
+                        >
+                          Log In
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            setAuthModalMode("register");
+                            setAuthModalOpen(true);
+                          }}
+                          className="flex-1 mp-btn-accent text-xs py-2 justify-center"
+                        >
+                          Sign Up
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -1827,6 +1972,8 @@ export function App() {
               workspace={workspace}
               summary={summary}
               homeCurrency={homeCurrency}
+              countryCode={countryCode}
+              countryName={countryConfig.name}
               countryPrefix={countryPrefix}
               catalogCards={catalogCards}
               catalogPrograms={catalogPrograms}
@@ -1927,26 +2074,65 @@ export function App() {
         )}
       </main>
 
-      {/* Clean Editorial Footer — Chee Loong App Studios (hidden inside unified native mobile shells) */}
-      <footer className="mp-web-only-chrome border-t border-[#E5DFD3] bg-[#FFFFFF] mt-16">
-        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <PageLink
-            href={countryPrefix}
-            onNavigateHref={navigateHref}
-            className="flex items-center gap-3"
-          >
-            <BrandMark className="w-7 h-7 text-[#171614]" variant="outline" />
-            <div>
-              <span className="font-editorial text-base text-[#171614] tracking-[0.14em] block leading-none">
-                MILEPOST
-              </span>
-              <span className="text-[11px] text-[#8B867C] mt-1 block">
-                {strings.tagline}
-              </span>
-            </div>
-          </PageLink>
+      {/* Clean Editorial Footer — Bottom-Left Country/Region + Bottom-Right Chee Loong App Studios */}
+      <footer className="mp-web-only-chrome border-t border-[#DDD5C7] bg-[#FFFFFF] mt-16">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-9 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          {/* Bottom-Left: Milepost Brand + Country/Region & Language Switcher */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <PageLink
+              href={countryPrefix}
+              onNavigateHref={navigateHref}
+              className="flex items-center gap-3 shrink-0"
+            >
+              <BrandMark className="w-7 h-7 text-[#11100E]" variant="outline" />
+              <div>
+                <span className="font-editorial text-base text-[#11100E] tracking-[0.14em] block leading-none">
+                  MILEPOST
+                </span>
+                <span className="text-[11px] font-semibold text-[#3C3832] mt-1 block">
+                  {strings.tagline}
+                </span>
+              </div>
+            </PageLink>
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#5C5850]">
+            <div className="flex flex-wrap items-center gap-2 sm:pl-4 sm:border-l border-[#E5DFD3]">
+              <div className="inline-flex items-center bg-[#FAF7F2] border border-[#CEC7B9] rounded-[5px] px-2.5 py-1.5">
+                <Globe2 className="w-3.5 h-3.5 text-[#B8471E] mr-1.5 shrink-0" strokeWidth={2} />
+                <select
+                  aria-label="Footer Country / Region selector"
+                  value={countryCode}
+                  onChange={(e) => handleSwitchCountry(e.target.value as CountryCode)}
+                  className="text-xs font-bold text-[#11100E] bg-transparent focus:outline-none cursor-pointer"
+                >
+                  {COUNTRY_LIST.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name} ({c.currency})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {countryConfig.languages.length > 1 && (
+                <div className="inline-flex items-center bg-[#FAF7F2] border border-[#CEC7B9] rounded-[5px] px-2.5 py-1.5">
+                  <Languages className="w-3.5 h-3.5 text-[#135A4B] mr-1.5 shrink-0" strokeWidth={2} />
+                  <select
+                    aria-label="Footer Language selector"
+                    value={language}
+                    onChange={(e) => handleSwitchLanguage(e.target.value as LanguageCode)}
+                    className="text-xs font-bold text-[#11100E] bg-transparent focus:outline-none cursor-pointer"
+                  >
+                    {countryConfig.languages.map((code) => (
+                      <option key={code} value={code}>
+                        {LANGUAGES[code].nativeLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold text-[#34312B]">
             <PageLink href={countryPrefix} onNavigateHref={navigateHref} className="hover:text-[#171614]">
               {strings.navLedger}
             </PageLink>

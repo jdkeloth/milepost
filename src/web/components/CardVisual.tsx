@@ -293,20 +293,24 @@ export function CreditCardGraphic({
     }
 
     return (
-      <div className="relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none shadow-[0_12px_28px_rgba(23,22,20,0.16)] ring-1 ring-black/8 bg-[#F4F0E8]">
+      <div
+        className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#F7F3EB] via-[#F2ECE0] to-[#EAE2D3] border border-[#E2DACB] shadow-[0_10px_24px_rgba(23,22,20,0.12)] flex items-center justify-center ${
+          compact ? "p-1" : "p-1.5"
+        }`}
+      >
         <img
           src={artwork.src}
           alt={name}
           loading="lazy"
           decoding="async"
           onError={() => setImgError(true)}
-          className="w-full h-full object-cover"
+          className="max-w-full max-h-full w-full h-full object-contain rounded-[7px]"
         />
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "linear-gradient(125deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0) 44%, rgba(0,0,0,0.06) 100%)",
+              "linear-gradient(125deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 44%, rgba(0,0,0,0.04) 100%)",
           }}
         />
       </div>

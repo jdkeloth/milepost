@@ -651,8 +651,42 @@ export async function updateCardRequestStatus(
 
 const GUEST_STORAGE_KEY = "milepost_guest_workspace_v1";
 const GUEST_CURRENCY_KEY = "milepost_guest_currency_v1";
+const GUEST_CUSTOMIZED_KEY = "milepost_guest_customized_v1";
+const COUNTRY_PREF_KEY = "milepost_country_v1";
 const PENDING_IMPORT_KEY = "milepost_pending_guest_import_v1";
 const GUEST_LINKS_KEY = "milepost_guest_program_links_v1";
+
+export function loadSavedCountryPreference(): string {
+  try {
+    return (localStorage.getItem(COUNTRY_PREF_KEY) || "").trim().toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function saveCountryPreference(country: string): void {
+  try {
+    localStorage.setItem(COUNTRY_PREF_KEY, country.trim().toLowerCase());
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isGuestWorkspaceCustomized(): boolean {
+  try {
+    return localStorage.getItem(GUEST_CUSTOMIZED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markGuestWorkspaceCustomized(): void {
+  try {
+    localStorage.setItem(GUEST_CUSTOMIZED_KEY, "1");
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadGuestProgramLinks(): ProgramAccountLink[] {
   try {
@@ -865,9 +899,9 @@ export function saveGuestWorkspace(state: WorkspaceState): void {
 
 export function loadGuestCurrency(): string {
   try {
-    return localStorage.getItem(GUEST_CURRENCY_KEY) || "SGD";
+    return localStorage.getItem(GUEST_CURRENCY_KEY) || "";
   } catch {
-    return "SGD";
+    return "";
   }
 }
 

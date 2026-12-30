@@ -275,8 +275,10 @@ body.mp-native-shell .font-editorial {
 }
 
 body.mp-native-shell .bg-\[\#FAF7F2\],
+body.mp-native-shell .bg-\[\#FAF9F6\],
 body.mp-native-shell .bg-\[\#F8F4EC\],
-body.mp-native-shell .bg-\[\#F3EFE7\] {
+body.mp-native-shell .bg-\[\#F3EFE7\],
+body.mp-native-shell .bg-\[\#F1F8F5\] {
   background-color: #0F1720 !important;
 }
 
@@ -289,17 +291,23 @@ body.mp-native-shell .bg-\[\#FFFFFF\] {
 
 body.mp-native-shell .border-\[\#E5DFD3\],
 body.mp-native-shell .border-\[\#D9D4C9\],
-body.mp-native-shell .border-\[\#DDD7CB\] {
+body.mp-native-shell .border-\[\#DDD7CB\],
+body.mp-native-shell .border-\[\#DDD5C7\] {
   border-color: #283A4E !important;
 }
 
+body.mp-native-shell .text-\[\#11100E\],
 body.mp-native-shell .text-\[\#171614\],
+body.mp-native-shell .text-\[\#262420\],
 body.mp-native-shell .text-\[\#3A3833\],
 body.mp-native-shell .mp-label,
 body.mp-native-shell .mp-kicker {
   color: #F8FAFC !important;
 }
 
+body.mp-native-shell .text-\[\#34312B\],
+body.mp-native-shell .text-\[\#3C3832\],
+body.mp-native-shell .text-\[\#4A453E\],
 body.mp-native-shell .text-\[\#5C5850\],
 body.mp-native-shell .text-\[\#66625B\],
 body.mp-native-shell .text-\[\#8B867C\],

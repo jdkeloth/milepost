@@ -32,6 +32,14 @@ const SHOWCASE_IDS_BY_COUNTRY: Record<string, string[]> = {
   au: ["woolworths-everyday-au", "amex-qantas-ult", "qantas-pay-debit-au", "flybuys-coles-au", "anz-ff-black", "commbank-debit-au"],
   us: ["chase-csp", "amex-gold-us", "cap1-vx", "bilt-mc", "amex-plat-us", "marriott-boundless"],
   uk: ["ba-amex-pp", "barclaycard-avios-plus", "barclays-premier-debit-uk", "virgin-reward-plus", "amex-gold-uk", "hsbc-premier-we-uk"],
+  my: ["maybank-2-premier", "cimb-travel-we", "uob-prvi-my", "maybank-debit-my"],
+  hk: ["sc-cathay", "hsbc-everymile", "amex-explorer-hk"],
+  jp: ["ana-jcb-gold", "jal-club-a-gold", "marriott-amex-jp"],
+  ca: ["amex-cobalt-ca", "td-aeroplan-vi", "rbc-avion-vi", "scotia-passport-vi", "scotia-scene-debit-ca"],
+  eu: ["amex-fb-gold-eu", "miles-and-more-gold-eu", "amex-plat-eu"],
+  ae: ["enbd-skywards-inf", "adcb-etihad-inf"],
+  in: ["hdfc-infinia-in", "axis-atlas-in", "amex-plat-travel-in", "hdfc-millennia-debit-in"],
+  global: ["uob-kf", "chase-csp", "woolworths-everyday-au", "ba-amex-pp", "amex-cobalt-ca", "ana-jcb-gold"],
 };
 
 export function LandingShowcaseView({
@@ -44,10 +52,17 @@ export function LandingShowcaseView({
   onEnterGuestDemo,
   onNavigateHref,
 }: LandingShowcaseViewProps) {
-  const preferredIds = SHOWCASE_IDS_BY_COUNTRY[countryCode] ?? SHOWCASE_IDS_BY_COUNTRY.sg;
-  const featuredCards = preferredIds
-    .map((id) => catalogCards.find((c) => c.presetId === id))
-    .filter((c): c is CardPreset => Boolean(c));
+  const preferredIds = SHOWCASE_IDS_BY_COUNTRY[countryCode];
+  const curated = preferredIds
+    ? preferredIds
+        .map((id) => catalogCards.find((c) => c.presetId === id))
+        .filter((c): c is CardPreset => Boolean(c))
+    : [];
+  const regionalCards =
+    countryCode === "global"
+      ? catalogCards.slice(0, 6)
+      : catalogCards.filter((c) => c.countryCode === countryCode);
+  const featuredCards = (curated.length > 0 ? curated : regionalCards).slice(0, 6);
 
   return (
     <div className="space-y-16 animate-page-enter">
