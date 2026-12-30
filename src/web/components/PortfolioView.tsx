@@ -804,10 +804,10 @@ export function PortfolioView({
                     setBankFilter(active ? "all" : brand.filterKey)
                   }
                   title={`Filter by ${brand.label}`}
-                  className={`mp-logo-plate h-10 px-3 rounded-[6px] border inline-flex items-center justify-center gap-2 transition cursor-pointer ${
+                  className={`h-10 px-3 rounded-[5px] border bg-[#FFFFFF] inline-flex items-center justify-center gap-2 transition cursor-pointer ${
                     active
-                      ? "border-[#FF7A2F] ring-2 ring-[#FFC636]/50 shadow-sm"
-                      : "hover:border-[#FFC636]"
+                      ? "border-[#C85A32] ring-2 ring-[#C85A32]/25 shadow-xs"
+                      : "border-[#E5DFD3] hover:border-[#171614]"
                   }`}
                 >
                   <img

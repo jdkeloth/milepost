@@ -358,18 +358,18 @@ export function App() {
   // Dynamic page titles per route (just like a multi-page publication!)
   useEffect(() => {
     const pageTitleMap: Record<AppRoute["page"], string> = {
-      ledger: `MilesPost — ${countryConfig.name} Miles & Travel Points Ledger`,
-      cards: `Global Cards & Brands — MilesPost`,
-      card: `Card Details — MilesPost`,
-      brand: `Rewards Brand — MilesPost`,
-      entry: `Purchase Receipt — MilesPost`,
-      calculator: `Best Card Calculator — MilesPost`,
-      goals: `Trip Redemption Goals — MilesPost`,
-      goal: `Trip Goal Planner — MilesPost`,
-      help: `Help Center — MilesPost`,
-      creator: `Creator Command Hub — MilesPost`,
-      about: `About — MilesPost`,
-      privacy: `Privacy Policy — MilesPost`,
+      ledger: `Milepost — ${countryConfig.name} Miles & Travel Points Ledger`,
+      cards: `Global Cards & Brands — Milepost`,
+      card: `Card Details — Milepost`,
+      brand: `Rewards Brand — Milepost`,
+      entry: `Purchase Receipt — Milepost`,
+      calculator: `Best Card Calculator — Milepost`,
+      goals: `Trip Redemption Goals — Milepost`,
+      goal: `Trip Goal Planner — Milepost`,
+      help: `Help Center — Milepost`,
+      creator: `Creator Command Hub — Milepost`,
+      about: `About — Milepost`,
+      privacy: `Privacy Policy — Milepost`,
     };
     document.title = pageTitleMap[route.page];
   }, [route, countryConfig.name]);
@@ -1553,7 +1553,6 @@ export function App() {
 
       {/* Tidy Editorial Masthead — Creator Studio, Logged-In Name & Unified Top-Right Menu */}
       <header className="mp-web-only-chrome sticky top-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#DDD5C7]">
-        <div className="mp-ribbon-bar h-[3px] w-full" aria-hidden="true" />
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 sm:h-[74px] flex items-center justify-between gap-3">
           <PageLink
             href={countryPrefix}
@@ -1605,9 +1604,9 @@ export function App() {
                   setAuthModalMode("login");
                   setAuthModalOpen(true);
                 }}
-                className="mp-btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-[#11100E] hover:bg-[#B8471E] text-[#FAF7F2] rounded-[4px] transition cursor-pointer whitespace-nowrap"
               >
-                <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+                <LogIn className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
                 <span>Log In</span>
               </button>
             )}
@@ -2114,10 +2113,10 @@ export function App() {
               onNavigateHref={navigateHref}
               className="flex items-center gap-3 shrink-0"
             >
-              <BrandMark className="w-8 h-8" variant="badge" />
+              <BrandMark className="w-7 h-7 text-[#11100E]" variant="outline" />
               <div>
-                <span className="font-editorial text-base text-[#11100E] tracking-[0.06em] block leading-none">
-                  MilesPost
+                <span className="font-editorial text-base text-[#11100E] tracking-[0.14em] block leading-none">
+                  MILEPOST
                 </span>
                 <span className="text-[11px] font-semibold text-[#3C3832] mt-1 block">
                   {strings.tagline}

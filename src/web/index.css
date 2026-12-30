@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  /* Strictly 3 Unified Bold Text Designs (Preserved Identically):
+  /* Strictly 3 Unified Bold Text Designs:
      1. Display Serif (Newsreader Bold 700-800) — Eye-catching headlines & hero numbers
      2. UI & Body Sans (DM Sans 500-800) — Crisp, bold, effortless reading everywhere
      3. Tabular Data Mono (IBM Plex Mono 600-700) — Scannable miles, rates & codes */
@@ -9,49 +9,36 @@
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Official MilesPost Icon Theme Tokens
-     Deep Midnight Navy + Emerald Ribbon + Solar Gold Trail + Sunset Airplane + Warm Cream Ink */
-  --color-paper: #0B1230;
-  --color-surface: #121D47;
-  --color-stone: #18275A;
-  --color-stone-deep: #273B7C;
-  --color-ink: #F7F4EA;
-  --color-ink-soft: #DCE5F5;
-  --color-muted: #B6C6E4;
-  --color-faint: #9AB0D8;
-  --color-rule: #273B7C;
-  --color-coral: #FF7A2F;
-  --color-coral-hover: #FF9338;
-  --color-coral-soft: rgba(255, 122, 47, 0.16);
-  --color-forest: #22C58B;
-  --color-forest-soft: rgba(34, 197, 139, 0.15);
-  --color-ochre: #FFC636;
-  --color-ochre-soft: rgba(255, 198, 54, 0.16);
-  --color-slate-accent: #7DD3FC;
-  --color-slate-soft: rgba(125, 211, 252, 0.14);
-  --color-burgundy: #FF7B7B;
-  --color-burgundy-soft: rgba(239, 68, 68, 0.16);
+  --color-paper: #FAF7F2;
+  --color-surface: #FFFFFF;
+  --color-stone: #F1ECE3;
+  --color-stone-deep: #DDD5C7;
+  --color-ink: #11100E;
+  --color-ink-soft: #262420;
+  --color-muted: #3C3832;
+  --color-faint: #4E4942;
+  --color-rule: #DDD5C7;
+  --color-coral: #B8471E;
+  --color-coral-hover: #9E3A16;
+  --color-coral-soft: #FDF1EB;
+  --color-forest: #135A4B;
+  --color-forest-soft: #E8F4F0;
+  --color-ochre: #9A560E;
+  --color-ochre-soft: #FBF1DF;
+  --color-slate-accent: #1C3D5E;
+  --color-slate-soft: #E8EFF6;
+  --color-burgundy: #8E2424;
+  --color-burgundy-soft: #F7EBEB;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     font-weight: 500;
-    background-color: #0B1230;
-    color: #F7F4EA;
-    color-scheme: dark;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
-  }
-
-  body {
-    background-color: #0B1230;
-    background-image:
-      radial-gradient(circle at 88% 6%, rgba(255, 122, 47, 0.18) 0%, rgba(255, 122, 47, 0) 40%),
-      radial-gradient(circle at 10% 82%, rgba(34, 197, 139, 0.15) 0%, rgba(34, 197, 139, 0) 44%),
-      linear-gradient(165deg, #111C46 0%, #0B1230 55%, #070C22 100%);
-    background-attachment: fixed;
-    color: #F7F4EA;
   }
 
   /* Text Design 1: Bold, Eye-Catching Display Headlines */
@@ -72,219 +59,43 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-
-  select option {
-    background-color: #111B44;
-    color: #F7F4EA;
-  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Signature MilesPost Ribbon Accent Bar (Teal -> Emerald -> Solar Gold -> Sunset Orange) */
-.mp-ribbon-bar {
-  background: linear-gradient(90deg, #1E6F7A 0%, #22C58B 36%, #FFC636 70%, #FF6B35 100%);
-}
-
-/* Official Bank / Partner Logo Plate — keeps real dark bank logos razor-sharp on Midnight Navy */
-.mp-logo-plate {
-  background-color: #F7F4EA !important;
-  border-color: rgba(255, 255, 255, 0.25) !important;
-  color: #0B1230 !important;
-}
-
 /* =========================================================================
-   UNIFIED MILESPOST MIDNIGHT AVIATION THEME (WEBAPP + APPLE + ANDROID + HARMONYOS)
-   Consistent deep midnight navy surfaces, radiant Emerald / Gold / Sunset accents,
-   and WCAG-AAA bold typography across every page, card, table, and modal.
+   GLOBAL WCAG-AAA CONTRAST & READABILITY ELEVATION (LIGHT EDITORIAL MODE)
+   Upgrades previously faint greys & tiny micro-labels across all views so
+   every word is bold, clear, and effortless to read without squinting.
    ========================================================================= */
-
-/* Main & Nested Surface Palette */
-.bg-\[\#FAF7F2\],
-.bg-\[\#FAF7F2\]\/95,
-.bg-\[\#FAF7F2\]\/94 {
-  background-color: #0B1230 !important;
-}
-
-header.bg-\[\#FAF7F2\]\/95,
-header.bg-\[\#FAF7F2\]\/94 {
-  background-color: rgba(11, 18, 48, 0.90) !important;
-}
-
-.bg-\[\#FFFFFF\]:not(.mp-logo-plate) {
-  background-color: #121D47 !important;
-  border-color: #273B7C !important;
-  color: #F7F4EA;
-}
-
-.bg-\[\#FAF9F6\],
-.bg-\[\#F8F4EC\],
-.bg-\[\#F7F5F0\],
-.bg-\[\#F5F1E9\],
-.bg-\[\#F3EDE3\],
-.bg-\[\#F3EFE7\],
-.bg-\[\#F1ECE3\],
-.bg-\[\#EFE9DD\],
-.bg-\[\#F4F0E8\] {
-  background-color: #18275A !important;
-}
-
-/* Dark Pill / Highlight Cards stay deep midnight with crisp borders */
-.bg-\[\#171614\],
-.bg-\[\#11100E\] {
-  background-color: #0D163A !important;
-  border-color: #324C99 !important;
-  color: #F7F4EA !important;
-}
-
-/* Emerald Ribbon Soft Highlights (Winners, Best Pick, Synced Status) */
-.bg-\[\#F1F8F5\],
-.bg-\[\#F4F8F5\],
-.bg-\[\#E8F4F0\],
-.bg-\[\#EBF2EE\] {
-  background-color: rgba(34, 197, 139, 0.14) !important;
-  border-color: rgba(34, 197, 139, 0.42) !important;
-}
-
-.bg-\[\#135A4B\],
-.bg-\[\#1B6B5A\] {
-  background: linear-gradient(135deg, #137A5D 0%, #1CA37A 100%) !important;
-  border-color: #22C58B !important;
-  color: #FFFFFF !important;
-}
-
-/* Solar Gold & Sunset Warm Highlights */
-.bg-\[\#FBF1DF\] {
-  background-color: rgba(255, 198, 54, 0.15) !important;
-  border-color: rgba(255, 198, 54, 0.42) !important;
-}
-
-.bg-\[\#FDF1EB\] {
-  background-color: rgba(255, 107, 53, 0.16) !important;
-  border-color: rgba(255, 107, 53, 0.44) !important;
-}
-
-.bg-\[\#F7EBEB\] {
-  background-color: rgba(239, 68, 68, 0.16) !important;
-  border-color: rgba(248, 113, 113, 0.45) !important;
-}
-
-.bg-\[\#E8EFF6\] {
-  background-color: rgba(125, 211, 252, 0.14) !important;
-  border-color: rgba(125, 211, 252, 0.38) !important;
-}
-
-/* Crisp Midnight Navy Borders & Dividers */
-.border-\[\#E5DFD3\],
-.border-\[\#E3DFD6\],
-.border-\[\#DDD5C7\],
-.border-\[\#DDD6C8\],
-.border-\[\#DDD7CB\],
-.border-\[\#D9D4C9\],
-.border-\[\#D5CEC0\],
-.border-\[\#CEC7B9\],
-.border-\[\#CFC9BC\],
-.border-\[\#EFECE5\],
-.border-\[\#EFEAE0\],
-.border-\[\#F1ECE3\],
-.border-\[\#E8E2D6\],
-.border-\[\#E2DACB\] {
-  border-color: #273B7C !important;
-}
-
-.border-\[\#BBD9CE\],
-.border-\[\#C6DCD0\],
-.border-\[\#D4E7DF\] {
-  border-color: rgba(34, 197, 139, 0.45) !important;
-}
-
-.border-l-\[\#135A4B\] {
-  border-left-color: #22C58B !important;
-}
-
-.divide-\[\#E5DFD3\] > :not(:last-child),
-.divide-\[\#EFECE5\] > :not(:last-child) {
-  border-color: #233570 !important;
-}
-
-/* High-Contrast Warm Cream & Luminous Accent Typography (Same 3 Text Designs!) */
-.text-\[\#11100E\]:not(.mp-on-bright),
-.text-\[\#171614\]:not(.mp-on-bright) {
-  color: #F7F4EA !important;
-}
-
-.text-\[\#262420\],
-.text-\[\#3A3833\],
-.text-\[\#34312B\] {
-  color: #DCE5F5 !important;
+body:not(.mp-native-shell) .text-\[\#8B867C\],
+body:not(.mp-native-shell) .text-\[\#9A958C\] {
+  color: #4A453E !important;
   font-weight: 500;
 }
 
-.text-\[\#3C3832\],
-.text-\[\#4A453E\],
-.text-\[\#5C5850\],
-.text-\[\#66625B\],
-.text-\[\#8B867C\],
-.text-\[\#9A958C\] {
-  color: #A8BCE0 !important;
+body:not(.mp-native-shell) .bg-\[\#171614\] .text-\[\#8B867C\],
+body:not(.mp-native-shell) .bg-\[\#171614\] .text-\[\#9A958C\] {
+  color: #D6CFC3 !important;
+}
+
+body:not(.mp-native-shell) .text-\[\#66625B\],
+body:not(.mp-native-shell) .text-\[\#5C5850\] {
+  color: #34312B !important;
   font-weight: 500;
 }
 
-.text-\[\#135A4B\],
-.text-\[\#1B6B5A\],
-.text-\[\#1E4D3B\],
-.text-\[\#1E473B\] {
-  color: #34E0A1 !important;
+body:not(.mp-native-shell) .text-\[\#3A3833\] {
+  color: #211F1C !important;
 }
 
-.text-\[\#B8471E\],
-.text-\[\#C85A32\] {
-  color: #FF8C42 !important;
+body:not(.mp-native-shell) .text-\[\#171614\] {
+  color: #11100E !important;
 }
 
-.text-\[\#9A560E\],
-.text-\[\#DFB878\] {
-  color: #FFC636 !important;
-}
-
-.text-\[\#1C3D5E\] {
-  color: #7DD3FC !important;
-}
-
-.text-\[\#8E2424\],
-.text-\[\#8E3B3B\] {
-  color: #FF8A8A !important;
-}
-
-/* Hover States Tuned for Midnight Navy */
-.hover\:bg-\[\#FAF7F2\]:hover,
-.hover\:bg-\[\#FAF9F6\]:hover,
-.hover\:bg-\[\#F3EDE3\]:hover,
-.hover\:bg-\[\#F5F1E9\]:hover,
-.hover\:bg-\[\#F4F8F5\]:hover,
-.hover\:bg-\[\#F2F7FF\]:hover,
-.hover\:bg-\[\#F6F6F5\]:hover {
-  background-color: #1D2E6A !important;
-}
-
-.hover\:text-\[\#171614\]:hover,
-.hover\:text-\[\#11100E\]:hover {
-  color: #FFC636 !important;
-}
-
-.hover\:text-\[\#B8471E\]:hover,
-.hover\:text-\[\#C85A32\]:hover {
-  color: #FF9B42 !important;
-}
-
-.hover\:border-\[\#171614\]:hover,
-.hover\:border-\[\#11100E\]:hover {
-  border-color: #FFC636 !important;
-}
-
-/* Keep micro-labels cleanly legible (exact same sizes & weights as before!) */
+/* Keep micro-labels cleanly legible (no squint-inducing 8.5px–10px text) */
 .text-\[8\.5px\],
 .text-\[9px\],
 .text-\[10px\] {
@@ -314,28 +125,28 @@ header.bg-\[\#FAF7F2\]\/94 {
   animation: pageEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Crisp Midnight Navy Architectural Inputs */
+/* Crisp bold architectural inputs */
 .mp-input {
   width: 100%;
-  background-color: #0D163A;
-  border: 1.5px solid #2E448A;
-  border-radius: 6px;
+  background-color: #FFFFFF;
+  border: 1.5px solid #CEC7B9;
+  border-radius: 4px;
   padding: 0.65rem 0.8rem;
   font-size: 0.92rem;
   font-weight: 500;
-  color: #F7F4EA;
+  color: #11100E;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .mp-input::placeholder {
-  color: #8CA4D0;
+  color: #5C574F;
   font-weight: 400;
 }
 
 .mp-input:focus {
   outline: none;
-  border-color: #FFC636;
-  box-shadow: 0 0 0 3px rgba(255, 198, 54, 0.22);
+  border-color: #B8471E;
+  box-shadow: 0 0 0 3px rgba(184, 71, 30, 0.16);
 }
 
 .mp-label {
@@ -344,32 +155,30 @@ header.bg-\[\#FAF7F2\]\/94 {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: #D2DEF4;
+  color: #2B2823;
   margin-bottom: 0.4rem;
 }
 
-/* Primary CTA — Signature MilesPost Sunset-Orange-to-Solar-Gold Gradient */
 .mp-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: linear-gradient(135deg, #FF6B35 0%, #FF9B2F 55%, #FFC636 100%);
-  color: #0B1230 !important;
+  background-color: #11100E;
+  color: #FAF7F2;
   font-size: 0.875rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.015em;
   padding: 0.68rem 1.3rem;
-  border-radius: 6px;
-  border: 1.5px solid #FFB636;
-  box-shadow: 0 6px 20px rgba(255, 122, 47, 0.28);
-  transition: filter 160ms ease, transform 120ms ease, box-shadow 160ms ease;
+  border-radius: 4px;
+  border: 1.5px solid #11100E;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
   cursor: pointer;
 }
 
 .mp-btn-primary:hover {
-  filter: brightness(1.07);
-  box-shadow: 0 8px 24px rgba(255, 155, 47, 0.38);
+  background-color: #2B2925;
+  border-color: #2B2925;
 }
 
 .mp-btn-primary:disabled {
@@ -377,28 +186,27 @@ header.bg-\[\#FAF7F2\]\/94 {
   cursor: not-allowed;
 }
 
-/* Accent CTA — Signature MilesPost Emerald Ribbon Gradient */
+/* Warm bold terracotta CTA */
 .mp-btn-accent {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: linear-gradient(135deg, #16A378 0%, #22C58B 100%);
-  color: #061524 !important;
+  background-color: #C24E24;
+  color: #FFFFFF;
   font-size: 0.875rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.015em;
   padding: 0.68rem 1.35rem;
-  border-radius: 6px;
-  border: 1.5px solid #34E0A1;
-  box-shadow: 0 6px 18px rgba(34, 197, 139, 0.26);
-  transition: filter 160ms ease, box-shadow 160ms ease;
+  border-radius: 4px;
+  border: 1.5px solid #C24E24;
+  transition: background-color 160ms ease, border-color 160ms ease;
   cursor: pointer;
 }
 
 .mp-btn-accent:hover {
-  filter: brightness(1.08);
-  box-shadow: 0 8px 24px rgba(34, 197, 139, 0.36);
+  background-color: #A63F1A;
+  border-color: #A63F1A;
 }
 
 .mp-btn-accent:disabled {
@@ -406,27 +214,26 @@ header.bg-\[\#FAF7F2\]\/94 {
   cursor: not-allowed;
 }
 
-/* Secondary Button — Midnight Navy Glass */
 .mp-btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background-color: #18275A;
-  color: #F7F4EA !important;
+  background-color: #FFFFFF;
+  color: #11100E;
   font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.015em;
   padding: 0.64rem 1.1rem;
-  border-radius: 6px;
-  border: 1.5px solid #354E9B;
+  border-radius: 4px;
+  border: 1.5px solid #BDB6A7;
   transition: border-color 160ms ease, background-color 160ms ease;
   cursor: pointer;
 }
 
 .mp-btn-secondary:hover {
-  border-color: #FFC636;
-  background-color: #203373;
+  border-color: #11100E;
+  background-color: #F5F1E9;
 }
 
 .mp-kicker {
@@ -434,15 +241,19 @@ header.bg-\[\#FAF7F2\]\/94 {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: #FFC636;
+  color: #2E2B26;
 }
 
 /* =========================================================================
-   UNIFIED NATIVE MOBILE SHELL (Apple iOS/iPadOS/macOS, Android & HarmonyOS)
-   Shares the EXACT SAME Midnight Navy + Emerald + Gold + Sunset MilesPost theme
-   while hiding web header/footer chrome so native chrome blends seamlessly.
+   MILEPOST UNIFIED NATIVE MOBILE SHELL ("AVIATION LOUNGE" EDITION)
+   Activated exclusively inside Apple (iOS/iPadOS/macOS), Android & HarmonyOS
+   native apps (?nativeShell=1) so all 3 mobile platforms look 100% IDENTICAL
+   and sleekly distinct from the warm editorial WebApp while running every
+   Milepost feature live with bold high-contrast readability.
    ========================================================================= */
 body.mp-native-shell {
+  background-color: #0A1016 !important;
+  color: #F8FAFC !important;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -455,6 +266,85 @@ body.mp-native-shell main {
   padding-bottom: 28px !important;
 }
 
-body.mp-native-shell .bg-\[\#FFFFFF\]:not(.mp-logo-plate) {
+body.mp-native-shell h1,
+body.mp-native-shell h2,
+body.mp-native-shell h3,
+body.mp-native-shell .font-editorial {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
+body.mp-native-shell .bg-\[\#FAF7F2\],
+body.mp-native-shell .bg-\[\#FAF9F6\],
+body.mp-native-shell .bg-\[\#F8F4EC\],
+body.mp-native-shell .bg-\[\#F3EFE7\],
+body.mp-native-shell .bg-\[\#F1F8F5\] {
+  background-color: #0F1720 !important;
+}
+
+body.mp-native-shell .bg-\[\#FFFFFF\] {
+  background-color: #131D27 !important;
+  border-color: #283A4E !important;
+  color: #F8FAFC !important;
   border-radius: 14px !important;
+}
+
+body.mp-native-shell .border-\[\#E5DFD3\],
+body.mp-native-shell .border-\[\#D9D4C9\],
+body.mp-native-shell .border-\[\#DDD7CB\],
+body.mp-native-shell .border-\[\#DDD5C7\] {
+  border-color: #283A4E !important;
+}
+
+body.mp-native-shell .text-\[\#11100E\],
+body.mp-native-shell .text-\[\#171614\],
+body.mp-native-shell .text-\[\#262420\],
+body.mp-native-shell .text-\[\#3A3833\],
+body.mp-native-shell .mp-label,
+body.mp-native-shell .mp-kicker {
+  color: #F8FAFC !important;
+}
+
+body.mp-native-shell .text-\[\#34312B\],
+body.mp-native-shell .text-\[\#3C3832\],
+body.mp-native-shell .text-\[\#4A453E\],
+body.mp-native-shell .text-\[\#5C5850\],
+body.mp-native-shell .text-\[\#66625B\],
+body.mp-native-shell .text-\[\#8B867C\],
+body.mp-native-shell .text-\[\#9A958C\] {
+  color: #C7D5E4 !important;
+  font-weight: 500;
+}
+
+body.mp-native-shell .mp-input {
+  background-color: #0B1219 !important;
+  border-color: #31465C !important;
+  color: #FFFFFF !important;
+  border-radius: 10px !important;
+}
+
+body.mp-native-shell .mp-input::placeholder {
+  color: #9FB3C8 !important;
+}
+
+body.mp-native-shell .mp-input:focus {
+  border-color: #D9A74A !important;
+  box-shadow: 0 0 0 2px rgba(217, 167, 74, 0.28) !important;
+}
+
+body.mp-native-shell .mp-btn-accent,
+body.mp-native-shell .mp-btn-primary {
+  background: linear-gradient(135deg, #E2B45A 0%, #C48E32 100%) !important;
+  border-color: #E2B45A !important;
+  color: #091016 !important;
+  font-weight: 800 !important;
+  border-radius: 10px !important;
+}
+
+body.mp-native-shell .mp-btn-secondary {
+  background-color: #162330 !important;
+  border-color: #344B63 !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  border-radius: 10px !important;
 }

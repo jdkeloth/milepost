@@ -1,31 +1,26 @@
-// MilesPost Unified Native Mobile UI — Official Midnight Navy, Emerald, Solar Gold & Sunset Theme
-// Identical visual design, bold 3-style typography & 100% WebApp feature parity across Apple, Android & HarmonyOS NEXT!
+// Milepost Unified Native Mobile UI — Aviation Obsidian (#0A1016) & Champagne Gold (#D9A74A)
+// Exact previous Aviation Obsidian aesthetic with 100% WebApp feature parity across Apple, Android & HarmonyOS NEXT!
 
 import SwiftUI
 
 public enum MilepostLoungeTheme {
-    public static let midnight = Color(red: 11/255, green: 18/255, blue: 48/255)      // #0B1230
-    public static let surface = Color(red: 18/255, green: 29/255, blue: 71/255)       // #121D47
-    public static let elevated = Color(red: 24/255, green: 39/255, blue: 90/255)      // #18275A
-    public static let border = Color(red: 39/255, green: 59/255, blue: 124/255)       // #273B7C
-    public static let emerald = Color(red: 34/255, green: 197/255, blue: 139/255)     // #22C58B
-    public static let solarGold = Color(red: 255/255, green: 198/255, blue: 54/255)   // #FFC636
-    public static let sunset = Color(red: 255/255, green: 107/255, blue: 53/255)      // #FF6B35
-    public static let teal = Color(red: 30/255, green: 111/255, blue: 122/255)        // #1E6F7A
-    public static let cream = Color(red: 247/255, green: 244/255, blue: 234/255)      // #F7F4EA
-    public static let slate = Color(red: 168/255, green: 188/255, blue: 224/255)      // #A8BCE0
-
-    public static var ribbonGradient: LinearGradient {
-        LinearGradient(
-            colors: [teal, emerald, solarGold, sunset],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-    }
+    public static let midnight = Color(red: 10/255, green: 16/255, blue: 22/255)      // #0A1016
+    public static let surface = Color(red: 19/255, green: 29/255, blue: 39/255)       // #131D27
+    public static let elevated = Color(red: 22/255, green: 35/255, blue: 48/255)      // #162330
+    public static let border = Color(red: 40/255, green: 58/255, blue: 78/255)        // #283A4E
+    public static let emerald = Color(red: 16/255, green: 185/255, blue: 129/255)     // #10B981
+    public static let solarGold = Color(red: 217/255, green: 167/255, blue: 74/255)   // #D9A74A
+    public static let sunset = Color(red: 217/255, green: 167/255, blue: 74/255)      // #D9A74A
+    public static let teal = Color(red: 217/255, green: 167/255, blue: 74/255)        // #D9A74A
+    public static let cream = Color(red: 248/255, green: 250/255, blue: 252/255)      // #F8FAFC
+    public static let slate = Color(red: 199/255, green: 213/255, blue: 228/255)      // #C7D5E4
 
     public static var ctaGradient: LinearGradient {
         LinearGradient(
-            colors: [sunset, solarGold],
+            colors: [
+                Color(red: 226/255, green: 180/255, blue: 90/255),
+                Color(red: 196/255, green: 142/255, blue: 50/255)
+            ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -73,10 +68,6 @@ public struct MilepostNativeShellView: View {
             MilepostLoungeTheme.midnight.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Signature 3pt MilesPost Ribbon Accent Bar
-                MilepostLoungeTheme.ribbonGradient
-                    .frame(height: 3)
-
                 topAviationBar
                 Divider().background(MilepostLoungeTheme.border)
 
@@ -176,8 +167,9 @@ public struct MilepostNativeShellView: View {
             milespostIconView
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("MilesPost")
-                    .font(.system(size: 17, weight: .bold, design: .serif))
+                Text("MILEPOST")
+                    .font(.system(size: 16, weight: .bold, design: .serif))
+                    .tracking(1.4)
                     .foregroundStyle(MilepostLoungeTheme.cream)
                 HStack(spacing: 5) {
                     Circle().fill(MilepostLoungeTheme.emerald).frame(width: 6, height: 6)

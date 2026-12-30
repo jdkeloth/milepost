@@ -36,17 +36,16 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class MainActivity : AppCompatActivity() {
 
-    // Exact Unified MilesPost Theme Tokens (Identical across WebApp, Apple, Android & HarmonyOS)
-    private val colMidnight = Color.parseColor("#0B1230")
-    private val colSurface = Color.parseColor("#121D47")
-    private val colElevated = Color.parseColor("#18275A")
-    private val colBorder = Color.parseColor("#273B7C")
-    private val colTeal = Color.parseColor("#1E6F7A")
-    private val colEmerald = Color.parseColor("#22C58B")
-    private val colSolarGold = Color.parseColor("#FFC636")
-    private val colSunset = Color.parseColor("#FF6B35")
-    private val colCream = Color.parseColor("#F7F4EA")
-    private val colSlate = Color.parseColor("#A8BCE0")
+    // Exact Unified Mobile Design Tokens — Aviation Obsidian (#0A1016) & Champagne Gold (#D9A74A)
+    private val colMidnight = Color.parseColor("#0A1016")
+    private val colSurface = Color.parseColor("#131D27")
+    private val colElevated = Color.parseColor("#162330")
+    private val colBorder = Color.parseColor("#283A4E")
+    private val colEmerald = Color.parseColor("#10B981")
+    private val colSolarGold = Color.parseColor("#E2B45A")
+    private val colSunset = Color.parseColor("#C48E32")
+    private val colCream = Color.parseColor("#F8FAFC")
+    private val colSlate = Color.parseColor("#C7D5E4")
 
     private val allowedHostSuffixes = listOf(
         "milepost.clappstudio.workers.dev",
@@ -182,16 +181,7 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Signature 3dp MilesPost Ribbon Accent Bar (Teal -> Emerald -> Solar Gold -> Sunset)
-        rootLayout.addView(View(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(colTeal, colEmerald, colSolarGold, colSunset)
-            )
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3))
-        })
-
-        // 1. Unified MilesPost Midnight Navy Top Bar (Official Icon + Bold Serif Wordmark)
+        // 1. Unified Aviation Obsidian Top Bar
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -218,9 +208,10 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         brandCol.addView(TextView(this).apply {
-            text = "MilesPost"
+            text = "MILEPOST"
             setTextColor(colCream)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            letterSpacing = 0.14f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         })
         brandCol.addView(TextView(this).apply {

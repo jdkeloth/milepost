@@ -37,8 +37,8 @@ public final class MilepostWebController: NSObject, ObservableObject {
         self.webView.navigationDelegate = self
         #if os(iOS)
         self.webView.isOpaque = false
-        self.webView.backgroundColor = UIColor(red: 11/255, green: 18/255, blue: 48/255, alpha: 1) // #0B1230
-        self.webView.scrollView.backgroundColor = UIColor(red: 11/255, green: 18/255, blue: 48/255, alpha: 1)
+        self.webView.backgroundColor = UIColor(red: 10/255, green: 16/255, blue: 22/255, alpha: 1) // #0A1016
+        self.webView.scrollView.backgroundColor = UIColor(red: 10/255, green: 16/255, blue: 22/255, alpha: 1)
         #endif
         loadHome()
     }

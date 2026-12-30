@@ -181,7 +181,7 @@ export function LandingShowcaseView({
                 key={brand.slug}
                 href={`${countryPrefix}/cards`}
                 onNavigateHref={onNavigateHref}
-                className="mp-logo-plate h-9 px-3 rounded-[6px] border hover:border-[#FFC636] inline-flex items-center justify-center transition shadow-xs"
+                className="h-9 px-3 bg-[#FAF7F2] border border-[#E8E2D6] hover:border-[#171614] rounded-[5px] inline-flex items-center justify-center transition"
               >
                 <img
                   src={brand.src}

@@ -6,16 +6,15 @@ import { webview } from '@kit.ArkWeb';
 import { userAuth } from '@kit.UserAuthenticationKit';
 import { CLCyberShield } from '../security/CLCyberShield';
 
-const COL_MIDNIGHT: string = '#0B1230';
-const COL_SURFACE: string = '#121D47';
-const COL_ELEVATED: string = '#18275A';
-const COL_BORDER: string = '#273B7C';
-const COL_TEAL: string = '#1E6F7A';
-const COL_EMERALD: string = '#22C58B';
-const COL_SOLAR_GOLD: string = '#FFC636';
-const COL_SUNSET: string = '#FF6B35';
-const COL_CREAM: string = '#F7F4EA';
-const COL_SLATE: string = '#A8BCE0';
+const COL_MIDNIGHT: string = '#0A1016';
+const COL_SURFACE: string = '#131D27';
+const COL_ELEVATED: string = '#162330';
+const COL_BORDER: string = '#283A4E';
+const COL_EMERALD: string = '#10B981';
+const COL_SOLAR_GOLD: string = '#E2B45A';
+const COL_SUNSET: string = '#C48E32';
+const COL_CREAM: string = '#F8FAFC';
+const COL_SLATE: string = '#C7D5E4';
 
 const ALLOWED_HOSTS: Array<string> = [
   'milepost.clappstudio.workers.dev',
@@ -132,16 +131,7 @@ struct Index {
 
   build() {
     Column() {
-      // Signature 3vp MilesPost Ribbon Accent Bar (Teal -> Emerald -> Solar Gold -> Sunset)
-      Row()
-        .width('100%')
-        .height(3)
-        .linearGradient({
-          direction: GradientDirection.Right,
-          colors: [[COL_TEAL, 0.0], [COL_EMERALD, 0.36], [COL_SOLAR_GOLD, 0.70], [COL_SUNSET, 1.0]]
-        })
-
-      // 1. Unified MilesPost Midnight Navy Top Bar (Official Icon + Bold Serif Wordmark)
+      // 1. Unified Aviation Obsidian Top Bar
       Row({ space: 8 }) {
         Image($r('app.media.milespost_icon'))
           .width(36)
@@ -151,9 +141,10 @@ struct Index {
           .objectFit(ImageFit.Cover)
 
         Column({ space: 1 }) {
-          Text('MilesPost')
-            .fontSize(17)
+          Text('MILEPOST')
+            .fontSize(16)
             .fontWeight(FontWeight.Bolder)
+            .letterSpacing(1.4)
             .fontFamily('serif')
             .fontColor(COL_CREAM)
           Text('● Aegis A+ Protected')
