@@ -1,6 +1,6 @@
-// Milepost Unified Aviation Lounge Web Bridge (Apple iOS / iPadOS / macOS / visionOS)
-// Strictly enforces HTTPS-only allowed hosts (Milepost + Supabase + Google OAuth)
-// and bridges native Aviation Obsidian chrome to all live Milepost features.
+// MilesPost Unified Midnight Aviation Web Bridge (Apple iOS / iPadOS / macOS / visionOS)
+// Strictly enforces HTTPS-only allowed hosts (MilesPost + Supabase + Google/Meta/GitHub OAuth)
+// and bridges native Midnight Navy chrome to 100% of live MilesPost WebApp features.
 
 import Foundation
 import SwiftUI
@@ -10,6 +10,7 @@ import WebKit
 public final class MilepostWebController: NSObject, ObservableObject {
     @Published public var activeTab: String = "wallet"
     @Published public var activeCountry: String = "SG"
+    @Published public var activeLanguage: String = "en"
     @Published public var isLoading: Bool = true
     @Published public var lockdownBanner: String? = nil
 
@@ -36,8 +37,8 @@ public final class MilepostWebController: NSObject, ObservableObject {
         self.webView.navigationDelegate = self
         #if os(iOS)
         self.webView.isOpaque = false
-        self.webView.backgroundColor = UIColor(red: 10/255, green: 16/255, blue: 22/255, alpha: 1)
-        self.webView.scrollView.backgroundColor = UIColor(red: 10/255, green: 16/255, blue: 22/255, alpha: 1)
+        self.webView.backgroundColor = UIColor(red: 11/255, green: 18/255, blue: 48/255, alpha: 1) // #0B1230
+        self.webView.scrollView.backgroundColor = UIColor(red: 11/255, green: 18/255, blue: 48/255, alpha: 1)
         #endif
         loadHome()
     }
@@ -62,9 +63,36 @@ public final class MilepostWebController: NSObject, ObservableObject {
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    public func setLanguage(_ code: String) {
+        activeLanguage = code
+        let js = "window.MilepostNativeHooks && window.MilepostNativeHooks.setLanguage('\(code)');"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     public func openAccount() {
         webView.evaluateJavaScript(
             "window.MilepostNativeHooks && window.MilepostNativeHooks.openAuthModal('login');",
+            completionHandler: nil
+        )
+    }
+
+    public func openCardCustomizer() {
+        webView.evaluateJavaScript(
+            "window.MilepostNativeHooks && window.MilepostNativeHooks.openCardCustomizer();",
+            completionHandler: nil
+        )
+    }
+
+    public func exportExcel() {
+        webView.evaluateJavaScript(
+            "window.MilepostNativeHooks && window.MilepostNativeHooks.exportExcel();",
+            completionHandler: nil
+        )
+    }
+
+    public func openAssistant() {
+        webView.evaluateJavaScript(
+            "window.MilepostNativeHooks && window.MilepostNativeHooks.openAssistant();",
             completionHandler: nil
         )
     }

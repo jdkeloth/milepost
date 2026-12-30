@@ -14,7 +14,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "MilepostApp",
-            path: "Sources/MilepostApp"
+            path: "Sources/MilepostApp",
+            resources: [
+                .process("Resources")
+            ]
         )
     ]
 )

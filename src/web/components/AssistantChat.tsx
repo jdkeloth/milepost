@@ -17,6 +17,7 @@ interface AssistantChatProps {
   language: LanguageCode;
   homeCurrency: string;
   strings: UiStrings;
+  externalOpenSignal?: number;
 }
 
 export function AssistantChat({
@@ -26,12 +27,19 @@ export function AssistantChat({
   language,
   homeCurrency,
   strings,
+  externalOpenSignal = 0,
 }: AssistantChatProps) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (externalOpenSignal > 0) {
+      setOpen(true);
+    }
+  }, [externalOpenSignal]);
 
   useEffect(() => {
     if (scrollRef.current) {

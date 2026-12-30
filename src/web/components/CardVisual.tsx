@@ -259,7 +259,7 @@ export function CreditCardGraphic({
     if (artwork.layout === "vertical") {
       return (
         <div
-          className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#F4F0E8] via-[#EFEAE0] to-[#E6DFD1] border border-[#E2DACB] shadow-[0_8px_22px_rgba(23,22,20,0.08)] flex items-center justify-center ${
+          className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#1C2C63] via-[#152252] to-[#0E173B] border border-[#324B96] shadow-[0_12px_28px_rgba(4,8,24,0.45)] flex items-center justify-center ${
             compact ? "p-2" : "p-3"
           }`}
         >
@@ -269,7 +269,7 @@ export function CreditCardGraphic({
             loading={eager ? "eager" : "lazy"}
             decoding="async"
             onError={() => setImgError(true)}
-            className="h-full w-auto max-w-full object-contain rounded-[6px] shadow-[0_10px_22px_rgba(23,22,20,0.24)]"
+            className="h-full w-auto max-w-full object-contain rounded-[6px] shadow-[0_10px_22px_rgba(4,8,24,0.5)]"
           />
         </div>
       );
@@ -278,7 +278,7 @@ export function CreditCardGraphic({
     if (artwork.layout === "contain") {
       return (
         <div
-          className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#FAF7F2] via-[#F4EFE6] to-[#EAE3D5] border border-[#E5DFD3] shadow-[0_8px_22px_rgba(23,22,20,0.07)] flex items-center justify-center ${
+          className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#1C2C63] via-[#152252] to-[#0E173B] border border-[#324B96] shadow-[0_12px_28px_rgba(4,8,24,0.45)] flex items-center justify-center ${
             compact ? "p-1.5" : "p-2.5"
           }`}
         >
@@ -288,7 +288,7 @@ export function CreditCardGraphic({
             loading={eager ? "eager" : "lazy"}
             decoding="async"
             onError={() => setImgError(true)}
-            className="max-w-full max-h-full object-contain drop-shadow-[0_10px_18px_rgba(23,22,20,0.22)]"
+            className="max-w-full max-h-full object-contain drop-shadow-[0_10px_20px_rgba(4,8,24,0.55)]"
           />
         </div>
       );
@@ -296,7 +296,7 @@ export function CreditCardGraphic({
 
     return (
       <div
-        className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#F7F3EB] via-[#F2ECE0] to-[#EAE2D3] border border-[#E2DACB] shadow-[0_10px_24px_rgba(23,22,20,0.12)] flex items-center justify-center ${
+        className={`relative aspect-[1.586/1] w-full rounded-[11px] overflow-hidden select-none bg-gradient-to-br from-[#1C2C63] via-[#152252] to-[#0E173B] border border-[#324B96] shadow-[0_12px_28px_rgba(4,8,24,0.45)] flex items-center justify-center ${
           compact ? "p-1" : "p-1.5"
         }`}
       >
@@ -531,7 +531,7 @@ export function BrandEmblemBadge({
     return (
       <div
         title={name}
-        className={`${dims} shrink-0 bg-[#FFFFFF] border border-[#E5DFD3] flex items-center justify-center shadow-[0_2px_6px_rgba(23,22,20,0.05)] overflow-hidden`}
+        className={`${dims} mp-logo-plate shrink-0 bg-[#FFFFFF] border border-[#E5DFD3] flex items-center justify-center shadow-[0_4px_12px_rgba(4,8,24,0.28)] overflow-hidden`}
       >
         <img
           src={official.src}
