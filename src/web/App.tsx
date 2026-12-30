@@ -2076,9 +2076,8 @@ export function App() {
 
       {/* Clean Editorial Footer — Bottom-Left Country/Region + Bottom-Right Chee Loong App Studios */}
       <footer className="mp-web-only-chrome border-t border-[#DDD5C7] bg-[#FFFFFF] mt-16">
-        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-9 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          {/* Bottom-Left: Milepost Brand + Country/Region & Language Switcher */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 pt-9 pb-20 sm:pb-16 space-y-6">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
             <PageLink
               href={countryPrefix}
               onNavigateHref={navigateHref}
@@ -2095,7 +2094,34 @@ export function App() {
               </div>
             </PageLink>
 
-            <div className="flex flex-wrap items-center gap-2 sm:pl-4 sm:border-l border-[#E5DFD3]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold text-[#34312B]">
+              <PageLink href={countryPrefix} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navLedger}
+              </PageLink>
+              <PageLink href={`${countryPrefix}/cards`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navCards}
+              </PageLink>
+              <PageLink href={`${countryPrefix}/calculator`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navCalculator}
+              </PageLink>
+              <PageLink href={`${countryPrefix}/goals`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navGoals}
+              </PageLink>
+              <PageLink href={`${countryPrefix}/help`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navHelp}
+              </PageLink>
+              <PageLink href={`${countryPrefix}/about`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navAbout}
+              </PageLink>
+              <PageLink href={`${countryPrefix}/privacy`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
+                {strings.navPrivacy}
+              </PageLink>
+            </div>
+          </div>
+
+          {/* Dedicated Bottom Row: Bottom-Left Country/Region & Language · Bottom-Right Chee Loong App Studios */}
+          <div className="pt-5 border-t border-[#EFECE5] flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center bg-[#FAF7F2] border border-[#CEC7B9] rounded-[5px] px-2.5 py-1.5">
                 <Globe2 className="w-3.5 h-3.5 text-[#B8471E] mr-1.5 shrink-0" strokeWidth={2} />
                 <select
@@ -2130,45 +2156,21 @@ export function App() {
                 </div>
               )}
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold text-[#34312B]">
-            <PageLink href={countryPrefix} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navLedger}
-            </PageLink>
-            <PageLink href={`${countryPrefix}/cards`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navCards}
-            </PageLink>
-            <PageLink href={`${countryPrefix}/calculator`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navCalculator}
-            </PageLink>
-            <PageLink href={`${countryPrefix}/goals`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navGoals}
-            </PageLink>
-            <PageLink href={`${countryPrefix}/help`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navHelp}
-            </PageLink>
-            <PageLink href={`${countryPrefix}/about`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navAbout}
-            </PageLink>
-            <PageLink href={`${countryPrefix}/privacy`} onNavigateHref={navigateHref} className="hover:text-[#171614]">
-              {strings.navPrivacy}
-            </PageLink>
+            <a
+              href="https://chee-loong-studios.clappstudio.workers.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2.5 text-xs font-bold text-[#11100E] hover:text-[#B8471E] transition group ml-auto"
+            >
+              <img
+                src="/chee-loong-logo.png"
+                alt="Chee Loong App Studios Logo"
+                className="w-7 h-7 rounded-[6px] object-contain shrink-0 shadow-[0_2px_6px_rgba(23,22,20,0.12)] group-hover:scale-105 transition-transform"
+              />
+              <span>{strings.footerStudio}</span>
+            </a>
           </div>
-
-          <a
-            href="https://chee-loong-studios.clappstudio.workers.dev"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2.5 text-xs font-medium text-[#171614] hover:text-[#C85A32] transition group"
-          >
-            <img
-              src="/chee-loong-logo.png"
-              alt="Chee Loong App Studios Logo"
-              className="w-7 h-7 rounded-[6px] object-contain shrink-0 shadow-[0_2px_6px_rgba(23,22,20,0.12)] group-hover:scale-105 transition-transform"
-            />
-            <span>{strings.footerStudio}</span>
-          </a>
         </div>
       </footer>
 

@@ -238,6 +238,7 @@ export function CreditCardGraphic({
   network,
   cardTier,
   compact = false,
+  eager = false,
 }: {
   presetId?: string;
   name: string;
@@ -249,6 +250,7 @@ export function CreditCardGraphic({
   network?: CardNetwork;
   cardTier?: string;
   compact?: boolean;
+  eager?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
   const artwork = resolveCardArtwork(presetId, name, issuer);
@@ -264,7 +266,7 @@ export function CreditCardGraphic({
           <img
             src={artwork.src}
             alt={name}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
             decoding="async"
             onError={() => setImgError(true)}
             className="h-full w-auto max-w-full object-contain rounded-[6px] shadow-[0_10px_22px_rgba(23,22,20,0.24)]"
@@ -283,7 +285,7 @@ export function CreditCardGraphic({
           <img
             src={artwork.src}
             alt={name}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
             decoding="async"
             onError={() => setImgError(true)}
             className="max-w-full max-h-full object-contain drop-shadow-[0_10px_18px_rgba(23,22,20,0.22)]"
@@ -301,7 +303,7 @@ export function CreditCardGraphic({
         <img
           src={artwork.src}
           alt={name}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
           decoding="async"
           onError={() => setImgError(true)}
           className="max-w-full max-h-full w-full h-full object-contain rounded-[7px]"

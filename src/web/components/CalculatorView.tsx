@@ -528,6 +528,7 @@ export function CalculatorView({
                               visualStyle={r.presetMatch?.visualStyle}
                               network={r.presetMatch?.network}
                               cardTier={r.presetMatch?.cardTier}
+                              eager
                             />
                           </div>
                         </PageLink>
