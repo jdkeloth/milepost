@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 @theme {
+  /* Strictly 3 Unified Bold Text Designs:
+     1. Display Serif (Newsreader Bold 700-800) — Eye-catching headlines & hero numbers
+     2. UI & Body Sans (DM Sans 500-800) — Crisp, bold, effortless reading everywhere
+     3. Tabular Data Mono (IBM Plex Mono 600-700) — Scannable miles, rates & codes */
   --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -8,41 +12,102 @@
   --color-paper: #FAF7F2;
   --color-surface: #FFFFFF;
   --color-stone: #F1ECE3;
-  --color-stone-deep: #E5DFD3;
-  --color-ink: #171614;
-  --color-ink-soft: #3A3833;
-  --color-muted: #5C5850;
-  --color-faint: #8B867C;
-  --color-rule: #E5DFD3;
-  --color-coral: #C85A32;
-  --color-coral-hover: #B04B25;
+  --color-stone-deep: #DDD5C7;
+  --color-ink: #11100E;
+  --color-ink-soft: #262420;
+  --color-muted: #3C3832;
+  --color-faint: #4E4942;
+  --color-rule: #DDD5C7;
+  --color-coral: #B8471E;
+  --color-coral-hover: #9E3A16;
   --color-coral-soft: #FDF1EB;
-  --color-forest: #1B6B5A;
+  --color-forest: #135A4B;
   --color-forest-soft: #E8F4F0;
-  --color-ochre: #B86B19;
+  --color-ochre: #9A560E;
   --color-ochre-soft: #FBF1DF;
-  --color-slate-accent: #24476B;
+  --color-slate-accent: #1C3D5E;
   --color-slate-soft: #E8EFF6;
-  --color-burgundy: #8E3B3B;
+  --color-burgundy: #8E2424;
   --color-burgundy-soft: #F7EBEB;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    font-weight: 500;
     background-color: var(--color-paper);
     color: var(--color-ink);
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
   }
 
+  /* Text Design 1: Bold, Eye-Catching Display Headlines */
   h1, h2, h3, .font-editorial {
     font-family: var(--font-serif);
-    letter-spacing: -0.015em;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em;
+  }
+
+  /* Text Design 2: High-Contrast Readable Body & Controls */
+  p, li, label, button, input, select, textarea {
+    font-family: var(--font-sans);
+  }
+
+  /* Text Design 3: Bold Tabular Numbers & Codes */
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   GLOBAL WCAG-AAA CONTRAST & READABILITY ELEVATION (LIGHT EDITORIAL MODE)
+   Upgrades previously faint greys & tiny micro-labels across all views so
+   every word is bold, clear, and effortless to read without squinting.
+   ========================================================================= */
+body:not(.mp-native-shell) .text-\[\#8B867C\],
+body:not(.mp-native-shell) .text-\[\#9A958C\] {
+  color: #4A453E !important;
+  font-weight: 500;
+}
+
+body:not(.mp-native-shell) .bg-\[\#171614\] .text-\[\#8B867C\],
+body:not(.mp-native-shell) .bg-\[\#171614\] .text-\[\#9A958C\] {
+  color: #D6CFC3 !important;
+}
+
+body:not(.mp-native-shell) .text-\[\#66625B\],
+body:not(.mp-native-shell) .text-\[\#5C5850\] {
+  color: #34312B !important;
+  font-weight: 500;
+}
+
+body:not(.mp-native-shell) .text-\[\#3A3833\] {
+  color: #211F1C !important;
+}
+
+body:not(.mp-native-shell) .text-\[\#171614\] {
+  color: #11100E !important;
+}
+
+/* Keep micro-labels cleanly legible (no squint-inducing 8.5px–10px text) */
+.text-\[8\.5px\],
+.text-\[9px\],
+.text-\[10px\] {
+  font-size: 0.72rem !important;
+  line-height: 1.35 !important;
+  font-weight: 600 !important;
+}
+
+.text-\[11px\] {
+  font-size: 0.78rem !important;
+  line-height: 1.45 !important;
+  font-weight: 500;
 }
 
 @keyframes pageEnter {
@@ -60,36 +125,38 @@
   animation: pageEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Crisp welcoming architectural inputs */
+/* Crisp bold architectural inputs */
 .mp-input {
   width: 100%;
   background-color: #FFFFFF;
-  border: 1px solid #DDD7CB;
-  border-radius: 3px;
-  padding: 0.6rem 0.75rem;
-  font-size: 0.875rem;
-  color: #171614;
+  border: 1.5px solid #CEC7B9;
+  border-radius: 4px;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #11100E;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .mp-input::placeholder {
-  color: #9A958C;
+  color: #5C574F;
+  font-weight: 400;
 }
 
 .mp-input:focus {
   outline: none;
-  border-color: #C85A32;
-  box-shadow: 0 0 0 2px rgba(200, 90, 50, 0.12);
+  border-color: #B8471E;
+  box-shadow: 0 0 0 3px rgba(184, 71, 30, 0.16);
 }
 
 .mp-label {
   display: block;
-  font-size: 0.6875rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: #5C5850;
-  margin-bottom: 0.375rem;
+  letter-spacing: 0.09em;
+  color: #2B2823;
+  margin-bottom: 0.4rem;
 }
 
 .mp-btn-primary {
@@ -97,53 +164,53 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background-color: #171614;
+  background-color: #11100E;
   color: #FAF7F2;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  padding: 0.625rem 1.25rem;
-  border-radius: 3px;
-  border: 1px solid #171614;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  padding: 0.68rem 1.3rem;
+  border-radius: 4px;
+  border: 1.5px solid #11100E;
   transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
   cursor: pointer;
 }
 
 .mp-btn-primary:hover {
-  background-color: #2E2C28;
-  border-color: #2E2C28;
+  background-color: #2B2925;
+  border-color: #2B2925;
 }
 
 .mp-btn-primary:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-/* Warm terracotta coral welcoming CTA */
+/* Warm bold terracotta CTA */
 .mp-btn-accent {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background-color: #C85A32;
+  background-color: #C24E24;
   color: #FFFFFF;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  padding: 0.65rem 1.3rem;
-  border-radius: 3px;
-  border: 1px solid #C85A32;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  padding: 0.68rem 1.35rem;
+  border-radius: 4px;
+  border: 1.5px solid #C24E24;
   transition: background-color 160ms ease, border-color 160ms ease;
   cursor: pointer;
 }
 
 .mp-btn-accent:hover {
-  background-color: #B04B25;
-  border-color: #B04B25;
+  background-color: #A63F1A;
+  border-color: #A63F1A;
 }
 
 .mp-btn-accent:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -153,28 +220,28 @@
   justify-content: center;
   gap: 0.5rem;
   background-color: #FFFFFF;
-  color: #171614;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  padding: 0.6rem 1.05rem;
-  border-radius: 3px;
-  border: 1px solid #D5CEC0;
+  color: #11100E;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  padding: 0.64rem 1.1rem;
+  border-radius: 4px;
+  border: 1.5px solid #BDB6A7;
   transition: border-color 160ms ease, background-color 160ms ease;
   cursor: pointer;
 }
 
 .mp-btn-secondary:hover {
-  border-color: #171614;
-  background-color: #FAF7F2;
+  border-color: #11100E;
+  background-color: #F5F1E9;
 }
 
 .mp-kicker {
-  font-size: 0.6875rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.13em;
-  color: #66625B;
+  letter-spacing: 0.12em;
+  color: #2E2B26;
 }
 
 /* =========================================================================
@@ -182,11 +249,11 @@
    Activated exclusively inside Apple (iOS/iPadOS/macOS), Android & HarmonyOS
    native apps (?nativeShell=1) so all 3 mobile platforms look 100% IDENTICAL
    and sleekly distinct from the warm editorial WebApp while running every
-   Milepost feature live.
+   Milepost feature live with bold high-contrast readability.
    ========================================================================= */
 body.mp-native-shell {
   background-color: #0A1016 !important;
-  color: #EEF2F6 !important;
+  color: #F8FAFC !important;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -199,6 +266,14 @@ body.mp-native-shell main {
   padding-bottom: 28px !important;
 }
 
+body.mp-native-shell h1,
+body.mp-native-shell h2,
+body.mp-native-shell h3,
+body.mp-native-shell .font-editorial {
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+}
+
 body.mp-native-shell .bg-\[\#FAF7F2\],
 body.mp-native-shell .bg-\[\#F8F4EC\],
 body.mp-native-shell .bg-\[\#F3EFE7\] {
@@ -207,52 +282,61 @@ body.mp-native-shell .bg-\[\#F3EFE7\] {
 
 body.mp-native-shell .bg-\[\#FFFFFF\] {
   background-color: #131D27 !important;
-  border-color: #223242 !important;
-  color: #EEF2F6 !important;
+  border-color: #283A4E !important;
+  color: #F8FAFC !important;
   border-radius: 14px !important;
 }
 
 body.mp-native-shell .border-\[\#E5DFD3\],
 body.mp-native-shell .border-\[\#D9D4C9\],
 body.mp-native-shell .border-\[\#DDD7CB\] {
-  border-color: #223242 !important;
+  border-color: #283A4E !important;
 }
 
 body.mp-native-shell .text-\[\#171614\],
-body.mp-native-shell .text-\[\#3A3833\] {
-  color: #F3F6FA !important;
+body.mp-native-shell .text-\[\#3A3833\],
+body.mp-native-shell .mp-label,
+body.mp-native-shell .mp-kicker {
+  color: #F8FAFC !important;
 }
 
 body.mp-native-shell .text-\[\#5C5850\],
 body.mp-native-shell .text-\[\#66625B\],
-body.mp-native-shell .text-\[\#8B867C\] {
-  color: #95A6B8 !important;
+body.mp-native-shell .text-\[\#8B867C\],
+body.mp-native-shell .text-\[\#9A958C\] {
+  color: #C7D5E4 !important;
+  font-weight: 500;
 }
 
 body.mp-native-shell .mp-input {
   background-color: #0B1219 !important;
-  border-color: #283A4D !important;
-  color: #F3F6FA !important;
+  border-color: #31465C !important;
+  color: #FFFFFF !important;
   border-radius: 10px !important;
+}
+
+body.mp-native-shell .mp-input::placeholder {
+  color: #9FB3C8 !important;
 }
 
 body.mp-native-shell .mp-input:focus {
   border-color: #D9A74A !important;
-  box-shadow: 0 0 0 2px rgba(217, 167, 74, 0.22) !important;
+  box-shadow: 0 0 0 2px rgba(217, 167, 74, 0.28) !important;
 }
 
 body.mp-native-shell .mp-btn-accent,
 body.mp-native-shell .mp-btn-primary {
-  background: linear-gradient(135deg, #D9A74A 0%, #B8832E 100%) !important;
-  border-color: #D9A74A !important;
+  background: linear-gradient(135deg, #E2B45A 0%, #C48E32 100%) !important;
+  border-color: #E2B45A !important;
   color: #091016 !important;
-  font-weight: 700 !important;
+  font-weight: 800 !important;
   border-radius: 10px !important;
 }
 
 body.mp-native-shell .mp-btn-secondary {
   background-color: #162330 !important;
-  border-color: #2B3F52 !important;
-  color: #EEF2F6 !important;
+  border-color: #344B63 !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
   border-radius: 10px !important;
 }

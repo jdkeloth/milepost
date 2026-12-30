@@ -202,12 +202,12 @@ export function BrandLockup({
       />
       <div className="text-left leading-none">
         <span
-          className={`font-editorial font-medium text-[#171614] block ${wordSize}`}
+          className={`font-editorial font-bold text-[#11100E] block ${wordSize}`}
         >
           MILEPOST
         </span>
         {showTagline && (
-          <span className="hidden sm:block text-[8.5px] font-sans font-medium uppercase tracking-[0.2em] text-[#8B867C] mt-1">
+          <span className="hidden sm:block text-[10px] font-sans font-bold uppercase tracking-[0.16em] text-[#4A453E] mt-1">
             {tagline}
           </span>
         )}
