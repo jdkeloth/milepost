@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Cloud, CloudOff, Crown, Globe2, Languages, LogIn, Menu, UserCircle2, X } from "lucide-react";
+import { Crown, Globe2, Languages, LogIn, Menu, UserCircle2, X } from "lucide-react";
 import type {
   LoyaltyProgram,
   ProgramAccountLink,
@@ -226,7 +226,7 @@ export function App() {
   const [runtimePatches, setRuntimePatches] = useState<AiCodePatchItem[]>([]);
   const [authReady, setAuthReady] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>("register");
@@ -768,7 +768,7 @@ export function App() {
           ...prev,
           transactions: [transaction, ...prev.transactions],
         }));
-        showToast("Purchase saved to your cloud account.");
+        showToast("Purchase saved to your account.");
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Failed to save entry.");
       } finally {
@@ -1551,15 +1551,10 @@ export function App() {
                   setAuthModalMode("account");
                   setAuthModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 border border-[#CEC7B9] hover:border-[#11100E] bg-[#FFFFFF] rounded-[4px] transition cursor-pointer"
+                aria-label="Open Profile & Settings"
+                className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 border border-[#CEC7B9] hover:border-[#11100E] bg-[#FFFFFF] rounded-[4px] transition cursor-pointer"
               >
-                <Cloud
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    syncing ? "text-[#B8471E] animate-pulse" : "text-[#135A4B]"
-                  }`}
-                  strokeWidth={2}
-                />
-                <span className="text-xs font-bold text-[#11100E] max-w-[110px] sm:max-w-[140px] truncate">
+                <span className="text-xs font-bold text-[#11100E] max-w-[120px] sm:max-w-[160px] truncate">
                   {user.displayName}
                 </span>
                 <span className="w-6 h-6 rounded-full bg-[#B8471E] text-[#FFFFFF] text-[11px] font-bold flex items-center justify-center shrink-0">
@@ -1778,7 +1773,7 @@ export function App() {
                         className="w-full mp-btn-secondary text-xs py-2 justify-center"
                       >
                         <UserCircle2 className="w-4 h-4 shrink-0" />
-                        <span>Account ({user.displayName})</span>
+                        <span>Profile &amp; Settings ({user.displayName})</span>
                       </button>
                     ) : (
                       <div className="flex gap-2">
@@ -1819,7 +1814,7 @@ export function App() {
         <div className="bg-[#F3EDE3] border-b border-[#E5DFD3]">
           <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-[#3A3833]">
-              <CloudOff className="w-3.5 h-3.5 text-[#C85A32] shrink-0" strokeWidth={1.7} />
+              <UserCircle2 className="w-3.5 h-3.5 text-[#B8471E] shrink-0" strokeWidth={2} />
               <span>
                 {guestSandboxMode
                   ? "Previewing Guest Sandbox Demo. Sign up for a free account starting cleanly at 0 miles."
@@ -2226,13 +2221,16 @@ export function App() {
         onUnlink={handleUnlinkProgram}
       />
 
-      {/* Auth & Account Sheet */}
+      {/* Profile, Settings & Auth Sheet */}
       <AuthModal
         open={authModalOpen}
         initialMode={authModalMode}
         user={user}
         homeCurrency={homeCurrency}
+        countryCode={countryCode}
+        language={language}
         currentWorkspace={workspace}
+        summary={summary}
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={(authedUser, remoteWorkspace) => {
           setUser(authedUser);
@@ -2253,6 +2251,13 @@ export function App() {
           setUser(updated);
           setHomeCurrency(updated.homeCurrency);
         }}
+        onSwitchCountry={handleSwitchCountry}
+        onSwitchLanguage={handleSwitchLanguage}
+        onOpenCardCustomizer={() => {
+          setOnboardingIsFirstTime(false);
+          setOnboardingModalOpen(true);
+        }}
+        onNavigateHref={navigateHref}
         onLogout={() => {
           setUser(null);
           setIsCreator(false);

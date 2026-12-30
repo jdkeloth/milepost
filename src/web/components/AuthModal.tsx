@@ -1,7 +1,29 @@
 import { useEffect, useState } from "react";
-import { Cloud, Download, KeyRound, LogOut, Mail, X } from "lucide-react";
-import type { UserProfile, WorkspaceState } from "../../shared/types.ts";
+import {
+  CheckCircle2,
+  CreditCard,
+  FileSpreadsheet,
+  KeyRound,
+  LogOut,
+  Mail,
+  Settings,
+  ShieldCheck,
+  UserCircle2,
+  X,
+} from "lucide-react";
+import type {
+  PortfolioSummary,
+  UserProfile,
+  WorkspaceState,
+} from "../../shared/types.ts";
 import { CURRENCY_SYMBOLS } from "../../shared/engine.ts";
+import {
+  COUNTRIES,
+  COUNTRY_LIST,
+  LANGUAGES,
+  type CountryCode,
+  type LanguageCode,
+} from "../../shared/countries.ts";
 import {
   api,
   ensureUserProfile,
@@ -9,6 +31,7 @@ import {
   markPendingGuestImport,
   saveGuestWorkspace,
 } from "../lib/api.ts";
+import { exportMilepostExcelWorkbook } from "../lib/excelExport.ts";
 import {
   SUPABASE_PUBLISHABLE_KEY,
   SUPABASE_URL,
@@ -29,10 +52,17 @@ interface AuthModalProps {
   initialMode: AuthModalMode;
   user: UserProfile | null;
   homeCurrency: string;
+  countryCode: CountryCode;
+  language: LanguageCode;
   currentWorkspace: WorkspaceState;
+  summary: PortfolioSummary;
   onClose: () => void;
   onAuthSuccess: (user: UserProfile, workspace: WorkspaceState) => void;
   onProfileUpdate: (user: UserProfile) => void;
+  onSwitchCountry: (country: CountryCode) => void;
+  onSwitchLanguage: (lang: LanguageCode) => void;
+  onOpenCardCustomizer: () => void;
+  onNavigateHref: (href: string) => void;
   onLogout: () => void;
 }
 
@@ -109,18 +139,28 @@ export function AuthModal({
   initialMode,
   user,
   homeCurrency,
+  countryCode,
+  language,
   currentWorkspace,
+  summary,
   onClose,
   onAuthSuccess,
   onProfileUpdate,
+  onSwitchCountry,
+  onSwitchLanguage,
+  onOpenCardCustomizer,
+  onNavigateHref,
   onLogout,
 }: AuthModalProps) {
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
+  const [accountTab, setAccountTab] = useState<"profile" | "settings">("profile");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [currency, setCurrency] = useState(user?.homeCurrency ?? homeCurrency);
+  const [selectedCountry, setSelectedCountry] = useState<CountryCode>(countryCode);
+  const [selectedLang, setSelectedLang] = useState<LanguageCode>(language);
   const [carryGuestData, setCarryGuestData] = useState(false);
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState<SocialOAuthProvider | null>(null);
@@ -144,8 +184,11 @@ export function AuthModal({
             ? "account"
             : initialMode
       );
+      setAccountTab("profile");
       setDisplayName(user?.displayName ?? "");
       setCurrency(user?.homeCurrency ?? homeCurrency);
+      setSelectedCountry(countryCode);
+      setSelectedLang(language);
       setError(null);
       setNotice(null);
       setSetupHelpProvider(null);
@@ -176,7 +219,7 @@ export function AuthModal({
           // Leave null so click handler checks again
         });
     }
-  }, [open, initialMode, user, homeCurrency]);
+  }, [open, initialMode, user, homeCurrency, countryCode, language]);
 
   if (!open) return null;
 
@@ -370,7 +413,20 @@ export function AuthModal({
         homeCurrency: currency,
       });
       onProfileUpdate(res.user);
-      setNotice("Account preferences saved to Supabase.");
+
+      const targetCfg = COUNTRIES[selectedCountry];
+      if (targetCfg.languages.includes(selectedLang) && selectedLang !== language) {
+        onSwitchLanguage(selectedLang);
+      }
+
+      if (selectedCountry !== countryCode) {
+        setNotice("Profile saved — reloading to your selected country & region…");
+        onClose();
+        onSwitchCountry(selectedCountry);
+        return;
+      }
+
+      setNotice("Your profile and preferences have been saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update profile.");
     } finally {
@@ -391,48 +447,37 @@ export function AuthModal({
     }
   }
 
-  function exportJsonBackup() {
-    const blob = new Blob(
-      [
-        JSON.stringify(
-          {
-            exportedAt: new Date().toISOString(),
-            service: "Milepost",
-            homeCurrency: user?.homeCurrency ?? homeCurrency,
-            workspace: currentWorkspace,
-          },
-          null,
-          2
-        ),
-      ],
-      { type: "application/json" }
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `milepost-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  function handleExportExcel() {
+    if (!user) return;
+    setError(null);
+    exportMilepostExcelWorkbook({
+      user,
+      countryCode,
+      homeCurrency: user.homeCurrency || homeCurrency,
+      workspace: currentWorkspace,
+      summary,
+    });
+    setNotice("Excel workbook (.xlsx) downloaded to your device.");
   }
 
   const headerKicker =
     activeMode === "account"
-      ? "Cloud Account"
+      ? "Profile & Settings"
       : activeMode === "register"
-        ? "Create Your Ledger"
+        ? "Create Your Account"
         : activeMode === "magic"
           ? "Passwordless Sign-In"
           : activeMode === "reset"
             ? "Account Recovery"
             : activeMode === "update_password"
-              ? "Security"
+              ? "Account Security"
               : "Welcome Back";
 
   const headerTitle =
     activeMode === "account"
       ? user?.displayName
       : activeMode === "register"
-        ? "Save your miles in the cloud"
+        ? "Create your Milepost account"
         : activeMode === "magic"
           ? "Sign in with a magic link"
           : activeMode === "reset"
@@ -517,70 +562,231 @@ export function AuthModal({
           )}
 
           {activeMode === "account" && user ? (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between py-3 px-4 bg-[#F7F5F0] border border-[#E3DFD6] rounded-[2px]">
-                <div className="flex items-center gap-3">
-                  <Cloud className="w-4 h-4 text-[#1E4D3B]" strokeWidth={1.75} />
-                  <div>
-                    <p className="text-xs font-medium text-[#171614]">{user.email}</p>
-                    <p className="text-[11px] text-[#66625B]">
-                      Synced live to Supabase Postgres · {currentWorkspace.cards.length} cards,{" "}
-                      {currentWorkspace.transactions.length} entries
-                    </p>
-                  </div>
+            <div className="space-y-5">
+              {/* Clean Executive Member Card — No Internal Database Jargon or Cloud Symbols */}
+              <div className="flex items-center gap-3.5 py-3.5 px-4 bg-[#FAF7F2] border border-[#DDD5C7] rounded-[6px]">
+                <span className="w-10 h-10 rounded-full bg-[#B8471E] text-[#FFFFFF] text-sm font-bold flex items-center justify-center shrink-0">
+                  {user.displayName.charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#11100E] truncate">{user.displayName}</p>
+                  <p className="text-xs text-[#3C3832] truncate">{user.email}</p>
+                  <p className="text-xs text-[#135A4B] font-semibold mt-0.5 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+                    <span>Saved automatically — ready whenever you return</span>
+                  </p>
                 </div>
               </div>
 
-              <form onSubmit={handleSaveProfile} className="space-y-4">
-                <div>
-                  <label className="mp-label">Display Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    className="mp-input"
-                  />
-                </div>
-                <div>
-                  <label className="mp-label">Portfolio Valuation Currency</label>
-                  <select
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
-                    className="mp-input"
-                  >
-                    {Object.entries(CURRENCY_SYMBOLS).map(([code, sym]) => (
-                      <option key={code} value={code}>
-                        {code} ({sym})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="mp-btn-primary w-full"
-                >
-                  {loading ? "Saving..." : "Update Preferences"}
-                </button>
-              </form>
-
-              <div className="pt-4 border-t border-[#E3DFD6] flex items-center justify-between gap-3">
+              {/* Profile / Settings Tabs */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#FAF7F2] border border-[#DDD5C7] rounded-[6px]">
                 <button
                   type="button"
-                  onClick={exportJsonBackup}
-                  className="mp-btn-secondary text-xs"
+                  onClick={() => {
+                    setAccountTab("profile");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-[4px] transition cursor-pointer ${
+                    accountTab === "profile"
+                      ? "bg-[#11100E] text-[#FAF7F2]"
+                      : "text-[#34312B] hover:text-[#11100E]"
+                  }`}
                 >
-                  <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
-                  JSON Backup
+                  <UserCircle2 className="w-3.5 h-3.5" strokeWidth={2} />
+                  <span>My Profile</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountTab("settings");
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1.5 py-2 text-xs font-bold rounded-[4px] transition cursor-pointer ${
+                    accountTab === "settings"
+                      ? "bg-[#11100E] text-[#FAF7F2]"
+                      : "text-[#34312B] hover:text-[#11100E]"
+                  }`}
+                >
+                  <Settings className="w-3.5 h-3.5" strokeWidth={2} />
+                  <span>Settings &amp; Export</span>
+                </button>
+              </div>
+
+              {accountTab === "profile" ? (
+                <form onSubmit={handleSaveProfile} className="space-y-4">
+                  <div>
+                    <label className="mp-label">Display Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      className="mp-input"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="mp-label">Country / Region</label>
+                      <select
+                        value={selectedCountry}
+                        onChange={(e) => {
+                          const nextC = e.target.value as CountryCode;
+                          setSelectedCountry(nextC);
+                          const cfg = COUNTRIES[nextC];
+                          if (!cfg.languages.includes(selectedLang)) {
+                            setSelectedLang(cfg.defaultLanguage);
+                          }
+                        }}
+                        className="mp-input"
+                      >
+                        {COUNTRY_LIST.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.name} ({c.currency})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mp-label">Preferred Currency</label>
+                      <select
+                        value={currency}
+                        onChange={(e) => setCurrency(e.target.value)}
+                        className="mp-input"
+                      >
+                        {Object.entries(CURRENCY_SYMBOLS).map(([code, sym]) => (
+                          <option key={code} value={code}>
+                            {code} ({sym})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {COUNTRIES[selectedCountry].languages.length > 1 && (
+                    <div>
+                      <label className="mp-label">Preferred Language</label>
+                      <select
+                        value={selectedLang}
+                        onChange={(e) => setSelectedLang(e.target.value as LanguageCode)}
+                        className="mp-input"
+                      >
+                        {COUNTRIES[selectedCountry].languages.map((code) => (
+                          <option key={code} value={code}>
+                            {LANGUAGES[code].nativeLabel} ({LANGUAGES[code].englishName})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="mp-btn-primary w-full"
+                  >
+                    {loading ? "Saving..." : "Save Profile & Preferences"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenCardCustomizer();
+                    }}
+                    className="mp-btn-secondary w-full text-xs"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" strokeWidth={2} />
+                    Customize My Saved Cards ({currentWorkspace.cards.length})
+                  </button>
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  {/* Excel Spreadsheet Export */}
+                  <div className="p-4 bg-[#FAF7F2] border border-[#DDD5C7] rounded-[6px] space-y-3">
+                    <div className="flex items-start gap-3">
+                      <FileSpreadsheet
+                        className="w-5 h-5 text-[#135A4B] shrink-0 mt-0.5"
+                        strokeWidth={2}
+                      />
+                      <div>
+                        <p className="text-sm font-bold text-[#11100E]">
+                          Save Portfolio to Excel Spreadsheet
+                        </p>
+                        <p className="text-xs text-[#34312B] mt-0.5 leading-relaxed">
+                          Download a formatted multi-tab Microsoft Excel workbook (
+                          <code className="font-mono">.xlsx</code>) with your profile summary,
+                          saved cards, loyalty balances, purchases, and trip goals.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportExcel}
+                      className="mp-btn-primary w-full text-xs"
+                    >
+                      <FileSpreadsheet className="w-4 h-4" strokeWidth={2} />
+                      Download Excel Spreadsheet (.xlsx)
+                    </button>
+                  </div>
+
+                  {/* Account Security & Privacy */}
+                  <div className="p-4 bg-[#FFFFFF] border border-[#DDD5C7] rounded-[6px] space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <ShieldCheck
+                        className="w-4 h-4 text-[#135A4B] shrink-0 mt-0.5"
+                        strokeWidth={2.2}
+                      />
+                      <div>
+                        <p className="text-xs font-bold text-[#11100E]">
+                          Account Security &amp; Privacy
+                        </p>
+                        <p className="text-xs text-[#3C3832] mt-0.5 leading-relaxed">
+                          Protected by encrypted sessions, isolated per-account privacy, and
+                          spreadsheet formula-injection protection.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode("update_password");
+                          setError(null);
+                          setNotice(null);
+                        }}
+                        className="mp-btn-secondary text-xs py-2"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" strokeWidth={2} />
+                        Change Password
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onNavigateHref(`/${countryCode}/privacy`);
+                        }}
+                        className="mp-btn-secondary text-xs py-2"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2} />
+                        Privacy Controls
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-[#E3DFD6] flex items-center justify-end">
                 <button
                   type="button"
                   onClick={handleSignOut}
                   disabled={loading}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8E3B3B] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#8E2424] hover:underline cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" strokeWidth={1.6} />
+                  <LogOut className="w-3.5 h-3.5" strokeWidth={2} />
                   Sign out
                 </button>
               </div>
@@ -831,7 +1037,7 @@ export function AuthModal({
                   {loading
                     ? "Please wait..."
                     : activeMode === "register"
-                      ? "Create Account & Sync"
+                      ? "Create My Account"
                       : activeMode === "magic"
                         ? "Send Magic Sign-In Link"
                         : activeMode === "reset"
@@ -853,9 +1059,9 @@ export function AuthModal({
                   </button>
                 )}
 
-                <p className="text-[11px] text-[#9A958C] text-center pt-1 leading-relaxed">
-                  Secured by Supabase Auth &amp; Postgres Row Level Security. Each user
-                  can only access their own ledger.
+                <p className="text-[11px] text-[#4A453E] text-center pt-1 leading-relaxed">
+                  Protected by bank-grade encryption &amp; isolated per-account privacy. Only you
+                  can access your saved portfolio.
                 </p>
               </form>
             </div>

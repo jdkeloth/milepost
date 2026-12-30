@@ -102,15 +102,15 @@ const FAQ_ITEMS: FaqItem[] = [
     categoryLabel: "Account & Privacy",
     question: "Does Milepost connect to my bank account or store credit card numbers?",
     answer:
-      "Never. Milepost is strictly non-custodial — we never ask for card numbers, CVVs, or banking passwords. Cloud accounts are protected by Supabase Auth and database-level Row Level Security so only your account can view or modify your logged portfolio.",
+      "Never. Milepost is strictly non-custodial — we never ask for card numbers, CVVs, or banking passwords. Accounts are protected by encrypted authentication and strict per-account isolation so only you can view or modify your saved portfolio.",
   },
   {
     id: "export-backup",
     category: "account-privacy",
     categoryLabel: "Account & Privacy",
-    question: "How do I export my ledger to CSV or back up my data?",
+    question: "How do I export my portfolio to an Excel spreadsheet?",
     answer:
-      "From 'My Ledger', click 'Export CSV' to download your full transaction log for spreadsheets. Signed-in users can also click their account avatar in the top right and download a complete JSON backup of all cards, programs, goals, and entries anytime.",
+      "Signed-in users can click their name in the top right → Settings & Export → Download Excel Spreadsheet (.xlsx) to save a formatted multi-tab workbook with their profile, cards, loyalty programs, purchases, and trip goals. You can also export transactions to CSV anytime from My Ledger.",
   },
 ];
 
