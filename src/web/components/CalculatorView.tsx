@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Award, Globe2, MapPin, Wallet } from "lucide-react";
+import {
+  Award,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Globe2,
+  MapPin,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
 import type {
   CardCategory,
   CardProductType,
@@ -39,7 +48,7 @@ type ScenarioTag = NonNullable<CardCategory["groupTag"]>;
 
 const SCENARIOS: { tag: ScenarioTag; label: string; sampleMerchant: string }[] = [
   { tag: "dining", label: "Dining & Restaurants", sampleMerchant: "Dinner for two" },
-  { tag: "portal", label: "Kris+ / App Pay Stack", sampleMerchant: "Merchant via Kris+" },
+  { tag: "portal", label: "Partner App Pay (Kris+ / ShopBack)", sampleMerchant: "Merchant via Kris+" },
   { tag: "online", label: "Online Shopping & Travel", sampleMerchant: "E-commerce or Agoda" },
   { tag: "flights", label: "Flights & Airlines", sampleMerchant: "Direct airline ticket" },
   { tag: "hotel", label: "Hotels & Resorts", sampleMerchant: "Boutique stay" },
@@ -53,6 +62,43 @@ const PRODUCT_BADGE_LABELS: Record<CardProductType, string> = {
   debit: "Debit",
   loyalty: "Loyalty",
 };
+
+function formatRoundingRule(card: RewardCard): string {
+  if (card.roundingMode === "exact" || card.blockSize <= 0) {
+    return "Counts every cent (no rounding)";
+  }
+  const blockLabel = formatMoney(card.blockSize, card.currency, card.blockSize % 1 === 0 ? 0 : 2);
+  if (card.roundingMode === "round") {
+    return `Rounds to nearest ${blockLabel} block`;
+  }
+  return `Rounds down per ${blockLabel} block`;
+}
+
+function singularUnit(unitName: string): string {
+  const lower = unitName.toLowerCase();
+  if (lower === "miles") return "mile";
+  if (lower === "points") return "point";
+  return lower.replace(/s$/, "") || "point";
+}
+
+function shortUnit(unitName: string): string {
+  const lower = unitName.toLowerCase();
+  if (lower === "miles") return "miles";
+  if (lower === "points") return "pts";
+  return unitName;
+}
+
+function formatProgramUnit(programShort: string, unitName: string): string {
+  const shortLower = programShort.toLowerCase();
+  const unitLower = unitName.toLowerCase();
+  if (
+    shortLower.includes(unitLower) ||
+    shortLower.includes(singularUnit(unitName))
+  ) {
+    return programShort;
+  }
+  return `${programShort} ${unitName}`;
+}
 
 export function CalculatorView({
   workspace,
@@ -79,6 +125,7 @@ export function CalculatorView({
     countryCode === "global" ? "global" : "region"
   );
   const [cardTypeFilter, setCardTypeFilter] = useState<"all" | CardProductType>("all");
+  const [showGuide, setShowGuide] = useState(true);
 
   // Keep spend currency & regional ranking scope synced whenever the active country/region changes
   useEffect(() => {
@@ -261,7 +308,7 @@ export function CalculatorView({
           preview,
           activeDeferred,
           effectivePoints,
-          effectiveMpd:
+          effectiveRatePerUnit:
             amountInCardCurrency > 0 ? effectivePoints / amountInCardCurrency : 0,
           estimatedValueDisplay,
           returnPct,
@@ -286,9 +333,10 @@ export function CalculatorView({
   ]);
 
   const topPick = rankedResults[0];
+  const spendSym = CURRENCY_SYMBOLS[spendCurrency] ?? `${spendCurrency} `;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       {/* Masthead */}
       <section className="pt-2 pb-7 border-b border-[#DDD5C7] flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div>
@@ -302,11 +350,17 @@ export function CalculatorView({
           </div>
           <p className="mp-kicker">Best Card Finder</p>
           <h1 className="font-editorial text-[36px] sm:text-[44px] leading-[1.08] text-[#11100E] mt-1">
-            Best card in {scopeMode === "region" && countryCode !== "global" ? countryName : "every region"}
+            Which card earns the most in{" "}
+            {scopeMode === "region" && countryCode !== "global"
+              ? countryName
+              : "every region"}
+            ?
           </h1>
           <p className="text-sm sm:text-[15px] text-[#34312B] max-w-2xl mt-2 leading-relaxed">
-            Ranked specifically for your selected location — comparing exact rounding blocks,
-            portal stacks, unlock bonuses, and real cents-per-point return before you pay.
+            Enter what you are about to pay below. We calculate the exact{" "}
+            <strong className="text-[#11100E]">free miles or points you will earn</strong>{" "}
+            on every card — including bank rounding rules, delayed monthly bonuses, and
+            optional partner app bonuses — and rank them by real reward value.
           </p>
         </div>
 
@@ -347,7 +401,7 @@ export function CalculatorView({
       <section className="bg-[#FFFFFF] border border-[#DDD5C7] rounded-[6px] p-6 sm:p-8 space-y-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <div>
-            <label className="mp-label">Purchase Amount</label>
+            <label className="mp-label">How Much Are You Spending?</label>
             <input
               type="number"
               step="0.01"
@@ -356,10 +410,13 @@ export function CalculatorView({
               onChange={(e) => setAmountStr(e.target.value)}
               className="mp-input font-mono text-base tabular-nums"
             />
+            <p className="text-xs text-[#4A453E] mt-1.5">
+              Your total bill amount at checkout.
+            </p>
           </div>
 
           <div>
-            <label className="mp-label">Billing Currency</label>
+            <label className="mp-label">Currency You&apos;re Paying In</label>
             <select
               value={spendCurrency}
               onChange={(e) => setSpendCurrency(e.target.value)}
@@ -371,10 +428,13 @@ export function CalculatorView({
                 </option>
               ))}
             </select>
+            <p className="text-xs text-[#4A453E] mt-1.5">
+              Currency shown on the merchant&apos;s receipt.
+            </p>
           </div>
 
           <div>
-            <label className="mp-label">Merchant Category</label>
+            <label className="mp-label">What Are You Buying?</label>
             <select
               value={scenario}
               onChange={(e) => {
@@ -390,22 +450,28 @@ export function CalculatorView({
                 </option>
               ))}
             </select>
+            <p className="text-xs text-[#4A453E] mt-1.5">
+              We match each card&apos;s best bonus category for this spend.
+            </p>
           </div>
 
           <div>
-            <label className="mp-label">Optional Portal Stack (mpd)</label>
+            <label className="mp-label">Extra Partner App Bonus (Optional)</label>
             <select
               value={stackRateStr}
               onChange={(e) => setStackRateStr(e.target.value)}
               className="mp-input"
             >
-              <option value="0">No portal stack (Card only)</option>
-              <option value="1">+1.0 mpd — Base Shopping Portal</option>
-              <option value="3">+3.0 mpd — Everyday Kris+ / eStore</option>
-              <option value="4.5">+4.5 mpd — Select Dining / Retail</option>
-              <option value="6">+6.0 mpd — Featured Kris+ / Rakuten</option>
-              <option value="9">+9.0 mpd — Top Kris+ Partner</option>
+              <option value="0">None — Card rewards only</option>
+              <option value="1">+1 extra pt/mile per {spendSym}1 — Basic Partner App</option>
+              <option value="3">+3 extra pts/miles per {spendSym}1 — Everyday Kris+ / ShopBack</option>
+              <option value="4.5">+4.5 extra pts/miles per {spendSym}1 — Select Dining / Retail</option>
+              <option value="6">+6 extra pts/miles per {spendSym}1 — Featured Kris+ / Rakuten</option>
+              <option value="9">+9 extra pts/miles per {spendSym}1 — Top Partner Promo</option>
             </select>
+            <p className="text-xs text-[#4A453E] mt-1.5">
+              Also paying through Kris+, ShopBack, or Rakuten? This adds those extra bonus points on top of your card (&ldquo;Card + Partner App&rdquo;).
+            </p>
           </div>
         </div>
 
@@ -443,15 +509,106 @@ export function CalculatorView({
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#135A4B] bg-[#E8F4F0] border border-[#BBD9CE] px-3.5 py-2 rounded-[5px]">
               <Award className="w-4 h-4 shrink-0" strokeWidth={2.2} />
               <span>
-                #1 Best Pick: <strong>{topPick.card.name}</strong> —{" "}
+                #1 Best Pick: <strong>{topPick.card.name}</strong> — Earn{" "}
                 <span className="font-mono tabular-nums">
-                  {formatPoints(topPick.effectivePoints)} {topPick.unitName} (
-                  {topPick.returnPct.toFixed(1)}% back)
-                </span>
+                  +{formatPoints(topPick.effectivePoints)} {topPick.unitName}
+                </span>{" "}
+                (worth ≈{" "}
+                <span className="font-mono tabular-nums">
+                  {formatMoney(topPick.estimatedValueDisplay, valuationCurrency)}
+                </span>{" "}
+                / {topPick.returnPct.toFixed(1)}% back)
               </span>
             </div>
           )}
         </div>
+      </section>
+
+      {/* Plain-English Guide: How to Read Every Number Below */}
+      <section className="bg-[#FFFFFF] border border-[#DDD5C7] rounded-[6px] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowGuide((v) => !v)}
+          aria-expanded={showGuide}
+          className="w-full px-6 py-4 bg-[#FAF7F2] hover:bg-[#F3EDE3] transition flex items-center justify-between gap-4 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <BookOpen className="w-4 h-4 text-[#B8471E] shrink-0" strokeWidth={2.2} />
+            <div>
+              <p className="text-sm font-bold text-[#11100E]">
+                How to read these rankings (Plain-English Guide)
+              </p>
+              <p className="text-xs text-[#3C3832]">
+                What &ldquo;Spend Counted&rdquo;, &ldquo;Total Rewards You Earn&rdquo;, &ldquo;Delayed Bonus&rdquo;, &ldquo;Partner App Bonus&rdquo;, and &ldquo;Est. Reward Value&rdquo; mean
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#11100E] shrink-0">
+            {showGuide ? (
+              <>
+                Hide Guide <ChevronUp className="w-4 h-4" />
+              </>
+            ) : (
+              <>
+                Show Guide <ChevronDown className="w-4 h-4" />
+              </>
+            )}
+          </span>
+        </button>
+
+        {showGuide && (
+          <div className="p-6 border-t border-[#E5DFD3] grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] p-4 space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#B8471E]">
+                1. Spend Counted (Rounding)
+              </p>
+              <p className="text-xs text-[#262420] leading-relaxed">
+                Many banks round your bill <strong>down</strong> to fixed blocks (like every{" "}
+                <strong className="font-mono">{spendSym}5</strong> or{" "}
+                <strong className="font-mono">{spendSym}1</strong>) before awarding points.
+                Leftover cents/dollars that get rounded off earn{" "}
+                <strong>0 points</strong> (&ldquo;earns 0 pts&rdquo;).
+              </p>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] p-4 space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#135A4B]">
+                2. Total Rewards You Earn
+              </p>
+              <p className="text-xs text-[#262420] leading-relaxed">
+                The <strong>free miles or points you collect</strong> from this purchase —{" "}
+                <strong>NOT money you pay</strong> and <strong>NOT points you spend</strong>.
+                It adds up: <strong>Instant Card Base</strong> +{" "}
+                <strong>Delayed Bank Bonus</strong> (extra bonus credited later once a
+                monthly/annual spend target is met) + any optional{" "}
+                <strong>Partner App Bonus</strong> (like Kris+ or ShopBack).
+              </p>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] p-4 space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#1C3D5E]">
+                3. Earn Rate per {spendSym}1 Spent
+              </p>
+              <p className="text-xs text-[#262420] leading-relaxed">
+                How many miles or points you actually earn for every{" "}
+                <strong className="font-mono">{spendSym}1</strong> of your bill after bank
+                rounding blocks and bonuses are applied.
+              </p>
+            </div>
+
+            <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] p-4 space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#9A560E]">
+                4. Est. Reward Value (% Back)
+              </p>
+              <p className="text-xs text-[#262420] leading-relaxed">
+                What your earned points are roughly worth in real dollars when redeemed for
+                flights, hotels, or rebates (Total Points × cents per point). It is{" "}
+                <strong>not an instant discount off your bill</strong> — cards are ranked
+                from highest reward value to lowest.
+              </p>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Ranked Full-Card Comparison Showcase */}
@@ -465,11 +622,11 @@ export function CalculatorView({
                 : "Global Directory"}
             </p>
             <h2 className="font-editorial text-2xl sm:text-[28px] text-[#11100E] mt-0.5">
-              Estimated return by card ({rankedResults.length} ranked)
+              Best cards for your {formatMoney(amount, spendCurrency)} purchase ({rankedResults.length} ranked)
             </h2>
           </div>
           <p className="text-xs font-semibold text-[#3C3832]">
-            Tap any card to open its full earn rules &amp; transfer partners
+            All numbers show rewards you EARN · Tap any card for full rules
           </p>
         </div>
 
@@ -489,6 +646,14 @@ export function CalculatorView({
                 ? r.card.id
                 : r.presetMatch?.presetId ?? r.id.replace(/^preset-/, "");
               const isWinner = index === 0;
+              const cardCurrSym = CURRENCY_SYMBOLS[r.card.currency] ?? `${r.card.currency} `;
+              const hasBreakdown = r.activeDeferred > 0 || r.preview.stackPoints > 0;
+              const unlockSummary =
+                r.card.unlockEnabled && r.card.unlockTarget > 0
+                  ? r.card.unlockLabel ||
+                    `${formatMoney(r.card.unlockTarget, r.card.currency, 0)}/${r.card.unlockPeriod} spend goal`
+                  : "";
+
               return (
                 <article
                   key={r.id}
@@ -498,10 +663,10 @@ export function CalculatorView({
                       : "hover:bg-[#FAF7F2]"
                   }`}
                 >
-                  <div className="flex flex-col lg:flex-row lg:items-center gap-5 lg:gap-6">
-                    {/* Left: Rank Badge + Full Uncropped Physical Card Showcase */}
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 lg:w-[44%] shrink-0">
-                      <div className="flex items-center gap-3 w-full sm:w-auto">
+                  <div className="space-y-4">
+                    {/* Top Row: Rank Badge + Full Uncropped Card + Plain-English Summary */}
+                    <div className="flex flex-col md:flex-row items-start md:items-center gap-4 sm:gap-5">
+                      <div className="flex items-center gap-3 w-full md:w-auto shrink-0">
                         <span
                           className={`inline-flex items-center justify-center font-mono text-xs font-bold px-2.5 py-1.5 rounded-[5px] shrink-0 min-w-[44px] ${
                             isWinner
@@ -534,8 +699,8 @@ export function CalculatorView({
                         </PageLink>
                       </div>
 
-                      {/* Card Title, Badges & Matched Earn Rule */}
-                      <div className="min-w-0 flex-1 space-y-1.5">
+                      {/* Card Identity, Matched Bonus Rule & Plain-English Summary */}
+                      <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {isWinner && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] bg-[#135A4B] text-[#FFFFFF]">
@@ -546,102 +711,182 @@ export function CalculatorView({
                           {r.owned ? (
                             <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] bg-[#11100E] text-[#FAF7F2]">
                               <Wallet className="w-3 h-3" strokeWidth={2} />
-                              In Wallet
+                              In Your Wallet
                             </span>
                           ) : (
                             <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] bg-[#EFE9DD] text-[#262420] border border-[#DDD5C7]">
                               {PRODUCT_BADGE_LABELS[r.productType]} · Directory
                             </span>
                           )}
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-[4px] bg-[#FAF7F2] text-[#34312B] border border-[#E5DFD3]">
+                            Earns {r.programShort}
+                          </span>
                         </div>
 
                         <PageLink
                           href={`${countryPrefix}/card/${encodeURIComponent(cardLinkSlug)}`}
                           onNavigateHref={onNavigateHref}
-                          className="block font-editorial text-xl leading-snug text-[#11100E] hover:text-[#B8471E] transition"
+                          className="block font-editorial text-xl sm:text-2xl leading-snug text-[#11100E] hover:text-[#B8471E] transition"
                         >
                           {r.card.name}
                         </PageLink>
 
                         <p className="text-xs font-semibold text-[#34312B]">
-                          {r.card.issuer} · Earns {r.programShort} ({r.valuationCpp.toFixed(2)}¢/pt)
+                          {r.card.issuer} · Matched category:{" "}
+                          <strong className="text-[#11100E]">{r.bestCategory.label}</strong> (
+                          <span className="font-mono text-[#135A4B]">
+                            {r.bestCategory.rate}× instant
+                            {r.bestCategory.deferredRate > 0
+                              ? ` + ${r.bestCategory.deferredRate}× bonus credited later`
+                              : ""}
+                          </span>
+                          )
+                          {unlockSummary && r.bestCategory.deferredRate > 0 ? (
+                            <span className="text-[#9A560E]">
+                              {" "}
+                              · Bonus unlocks with {unlockSummary}
+                            </span>
+                          ) : null}
                         </p>
 
-                        <div className="inline-flex flex-wrap items-center gap-1.5 pt-0.5 text-xs text-[#262420]">
-                          <span className="font-bold">{r.bestCategory.label}:</span>
-                          <span className="font-mono font-bold text-[#135A4B]">
-                            {r.bestCategory.rate}× base
-                            {r.bestCategory.deferredRate > 0
-                              ? ` + ${r.bestCategory.deferredRate}× deferred`
-                              : ""}
+                        {/* 1-Sentence Crystal-Clear Takeaway */}
+                        <div className="inline-flex flex-wrap items-center gap-1.5 bg-[#FFFFFF] border border-[#DDD5C7] rounded-[5px] px-3 py-1.5 text-xs text-[#262420]">
+                          <Sparkles className="w-3.5 h-3.5 text-[#B8471E] shrink-0" />
+                          <span>
+                            Pay{" "}
+                            <strong className="font-mono text-[#11100E]">
+                              {formatMoney(amount, spendCurrency)}
+                            </strong>{" "}
+                            → you earn{" "}
+                            <strong className="font-mono text-[#135A4B]">
+                              +{formatPoints(r.effectivePoints)}{" "}
+                              {formatProgramUnit(r.programShort, r.unitName)}
+                            </strong>{" "}
+                            (worth roughly{" "}
+                            <strong className="font-mono text-[#11100E]">
+                              {formatMoney(r.estimatedValueDisplay, valuationCurrency)}
+                            </strong>{" "}
+                            in travel/rebate value).
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Right: Crisp Tabular Metrics Grid */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:flex-1 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#E8E2D6]">
-                      <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px] px-3 py-2.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#3C3832]">
-                          Qualifying Block
+                    {/* Bottom Row: 4 Self-Explanatory Breakdown Boxes */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 pt-1">
+                      {/* Box 1: Spend Counted & Bank Rounding */}
+                      <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] px-3.5 py-3 space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#262420]">
+                          1. Spend Counted
                         </p>
-                        <p className="font-mono text-sm font-bold text-[#11100E] tabular-nums mt-0.5">
-                          {formatMoney(r.preview.qualifyingSpend, r.card.currency)}
+                        <p className="font-mono text-sm font-bold text-[#11100E] tabular-nums">
+                          {formatMoney(r.preview.qualifyingSpend, r.card.currency)}{" "}
+                          <span className="font-sans text-xs font-medium text-[#4A453E]">
+                            of {formatMoney(r.amountInCardCurrency, r.card.currency)}
+                          </span>
                         </p>
-                        <p className="font-mono text-xs text-[#4A453E] tabular-nums mt-0.5">
-                          {r.preview.wastedSpend > 0.005
-                            ? `−${formatMoney(r.preview.wastedSpend, r.card.currency)} loss`
-                            : "No rounding loss"}
+                        <p className="text-xs text-[#34312B] leading-snug">
+                          {r.preview.wastedSpend > 0.005 ? (
+                            <>
+                              <strong className="font-mono text-[#B8471E]">
+                                {formatMoney(r.preview.wastedSpend, r.card.currency)} earns 0 pts
+                              </strong>{" "}
+                              ({formatRoundingRule(r.card).toLowerCase()})
+                            </>
+                          ) : (
+                            <>
+                              <strong className="text-[#135A4B]">Every cent counts</strong> (
+                              {formatRoundingRule(r.card).toLowerCase()})
+                            </>
+                          )}
                         </p>
                       </div>
 
-                      <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px] px-3 py-2.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#3C3832]">
-                          Miles / Points
+                      {/* Box 2: Total Rewards You Earn (Plain-English Breakdown — Zero "def." Jargon!) */}
+                      <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] px-3.5 py-3 space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#262420]">
+                          2. Total Rewards You Earn
                         </p>
-                        <p className="font-mono text-sm font-bold text-[#11100E] tabular-nums mt-0.5">
-                          {formatPoints(r.effectivePoints)} {r.unitName}
+                        <p className="font-mono text-sm font-bold text-[#135A4B] tabular-nums">
+                          +{formatPoints(r.effectivePoints)} {r.unitName}
                         </p>
-                        {(r.preview.stackPoints > 0 || r.activeDeferred > 0) && (
-                          <p className="font-mono text-xs text-[#3C3832] tabular-nums mt-0.5">
-                            {formatPoints(r.preview.statementPoints)} card
-                            {r.preview.stackPoints > 0
-                              ? ` + ${formatPoints(r.preview.stackPoints)} stack`
-                              : ""}
-                            {r.activeDeferred > 0
-                              ? ` + ${formatPoints(r.activeDeferred)} def.`
-                              : ""}
+                        {hasBreakdown ? (
+                          <ul className="text-xs text-[#262420] space-y-0.5 leading-snug">
+                            <li>
+                              <strong className="font-mono">
+                                {formatPoints(r.preview.statementPoints)}
+                              </strong>{" "}
+                              instant base from card
+                            </li>
+                            {r.activeDeferred > 0 && (
+                              <li>
+                                <strong className="font-mono text-[#135A4B]">
+                                  +{formatPoints(r.activeDeferred)}
+                                </strong>{" "}
+                                bank bonus credited later
+                              </li>
+                            )}
+                            {r.preview.stackPoints > 0 && (
+                              <li>
+                                <strong className="font-mono text-[#B8471E]">
+                                  +{formatPoints(r.preview.stackPoints)}
+                                </strong>{" "}
+                                extra from partner app
+                              </li>
+                            )}
+                          </ul>
+                        ) : r.preview.deferredPoints > 0 && !r.unlocked ? (
+                          <p className="text-xs text-[#9A560E] leading-snug">
+                            Instant base from card. Unlock{" "}
+                            <strong className="font-mono">
+                              +{formatPoints(r.preview.deferredPoints)}
+                            </strong>{" "}
+                            more bonus {r.unitName} once {unlockSummary || "spend goal"} is met.
+                          </p>
+                        ) : (
+                          <p className="text-xs text-[#34312B] leading-snug">
+                            Earned directly on your card statement (free rewards, not money paid).
                           </p>
                         )}
                       </div>
 
-                      <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[5px] px-3 py-2.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#3C3832]">
-                          Effective Rate
+                      {/* Box 3: Earn Rate per $1 */}
+                      <div className="bg-[#FAF7F2] border border-[#E5DFD3] rounded-[6px] px-3.5 py-3 space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#262420]">
+                          3. Earn Rate per {cardCurrSym}1
                         </p>
-                        <p className="font-mono text-sm font-bold text-[#11100E] tabular-nums mt-0.5">
-                          {r.effectiveMpd.toFixed(2)} mpd
+                        <p className="font-mono text-sm font-bold text-[#11100E] tabular-nums">
+                          {r.effectiveRatePerUnit.toFixed(2)} {shortUnit(r.unitName)} / {cardCurrSym}1
                         </p>
-                        <p className="font-mono text-xs text-[#4A453E] tabular-nums mt-0.5">
-                          {r.card.currency} billing
+                        <p className="text-xs text-[#34312B] leading-snug">
+                          You earn{" "}
+                          <strong className="font-mono">
+                            {r.effectiveRatePerUnit.toFixed(2)}
+                          </strong>{" "}
+                          {r.unitName} for every{" "}
+                          <strong className="font-mono">{cardCurrSym}1</strong> spent (after rounding).
                         </p>
                       </div>
 
+                      {/* Box 4: Estimated Reward Value */}
                       <div
-                        className={`rounded-[5px] px-3 py-2.5 border ${
+                        className={`rounded-[6px] px-3.5 py-3 border space-y-1 ${
                           isWinner
                             ? "bg-[#135A4B] border-[#135A4B] text-[#FFFFFF]"
                             : "bg-[#11100E] border-[#11100E] text-[#FAF7F2]"
                         }`}
                       >
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#DFB878]">
-                          Est. Value Back
+                          4. Est. Reward Value
                         </p>
-                        <p className="font-mono text-base font-bold tabular-nums mt-0.5">
-                          {formatMoney(r.estimatedValueDisplay, valuationCurrency)}
+                        <p className="font-mono text-base font-bold tabular-nums">
+                          ≈ {formatMoney(r.estimatedValueDisplay, valuationCurrency)}
                         </p>
-                        <p className="font-mono text-xs font-semibold opacity-90 tabular-nums mt-0.5">
-                          {r.returnPct.toFixed(1)}% return
+                        <p className="text-xs font-semibold opacity-95 leading-snug">
+                          <span className="font-mono">{r.returnPct.toFixed(1)}%</span> back in
+                          reward value (valued at{" "}
+                          <span className="font-mono">{r.valuationCpp.toFixed(2)}¢</span> per{" "}
+                          {singularUnit(r.unitName)})
                         </p>
                       </div>
                     </div>
