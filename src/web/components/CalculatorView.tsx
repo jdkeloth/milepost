@@ -65,13 +65,13 @@ const PRODUCT_BADGE_LABELS: Record<CardProductType, string> = {
 
 function formatRoundingRule(card: RewardCard): string {
   if (card.roundingMode === "exact" || card.blockSize <= 0) {
-    return "Counts every cent (no rounding)";
+    return "no bank rounding";
   }
   const blockLabel = formatMoney(card.blockSize, card.currency, card.blockSize % 1 === 0 ? 0 : 2);
   if (card.roundingMode === "round") {
-    return `Rounds to nearest ${blockLabel} block`;
+    return `rounds to nearest ${blockLabel} block`;
   }
-  return `Rounds down per ${blockLabel} block`;
+  return `rounds down per ${blockLabel} block`;
 }
 
 function singularUnit(unitName: string): string {
@@ -93,7 +93,11 @@ function formatProgramUnit(programShort: string, unitName: string): string {
   const unitLower = unitName.toLowerCase();
   if (
     shortLower.includes(unitLower) ||
-    shortLower.includes(singularUnit(unitName))
+    shortLower.includes(singularUnit(unitName)) ||
+    shortLower.includes("point") ||
+    shortLower.includes("reward") ||
+    shortLower.includes("mile") ||
+    shortLower.includes("cashback")
   ) {
     return programShort;
   }
@@ -791,12 +795,12 @@ export function CalculatorView({
                               <strong className="font-mono text-[#B8471E]">
                                 {formatMoney(r.preview.wastedSpend, r.card.currency)} earns 0 pts
                               </strong>{" "}
-                              ({formatRoundingRule(r.card).toLowerCase()})
+                              ({formatRoundingRule(r.card)})
                             </>
                           ) : (
                             <>
                               <strong className="text-[#135A4B]">Every cent counts</strong> (
-                              {formatRoundingRule(r.card).toLowerCase()})
+                              {formatRoundingRule(r.card)})
                             </>
                           )}
                         </p>
